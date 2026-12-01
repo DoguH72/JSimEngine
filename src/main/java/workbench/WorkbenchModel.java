@@ -5,10 +5,12 @@ import engine.GainBlock;
 import engine.InputPort;
 import engine.OutputPort;
 import engine.ScopeBlock;
+import engine.SimulationClock;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -32,14 +34,26 @@ final class WorkbenchModel {
         }
     }
 
-    private ExecutionGraph graph = new ExecutionGraph();
-    private final List<GraphNode> nodes = new ArrayList<>();
+    private ExecutionGraph graph;
+    private final Map<String, GraphNode> nodes = new LinkedHashMap<>();
     private final List<Connection> connections = new ArrayList<>();
     private final Map<GraphNode, ArrayDeque<Sample>> scopeSamples = new HashMap<>();
     private int nextBlockId = 1;
 
+    WorkbenchModel() {
+        this(SimulationClock.DEFAULT_STEP_SIZE_SECONDS);
+    }
+
+    WorkbenchModel(double stepSizeSeconds) {
+        graph = new ExecutionGraph(stepSizeSeconds);
+    }
+
+    double stepSizeSeconds() {
+        return graph.getStepSizeSeconds();
+    }
+
     List<GraphNode> nodes() {
-        return List.copyOf(nodes);
+        return List.copyOf(nodes.values());
     }
 
     List<Connection> connections() {
@@ -47,7 +61,7 @@ final class WorkbenchModel {
     }
 
     void clear() {
-        graph = new ExecutionGraph();
+        graph = new ExecutionGraph(stepSizeSeconds());
         nodes.clear();
         connections.clear();
         scopeSamples.clear();
@@ -65,11 +79,30 @@ final class WorkbenchModel {
     }
 
     GraphNode addBlock(GraphNode.Kind kind, int x, int y) {
-        GraphNode node = GraphNode.create(kind, "block-" + nextBlockId++, x, y);
+        String id;
+        do {
+            id = "block-" + nextBlockId++;
+        } while (nodes.containsKey(id));
+        return addBlock(kind, id, x, y, kind.defaultSettings);
+    }
+
+    GraphNode addBlock(GraphNode.Kind kind, String id, int x, int y, Map<String, Double> settings) {
+        if (id.isBlank() || nodes.containsKey(id)) {
+            throw new IllegalArgumentException("Block IDs must be nonblank and unique. Invalid ID '" + id + "'.");
+        }
+        GraphNode node = GraphNode.create(kind, id, x, y, settings);
         graph.addBlock(node.block);
-        nodes.add(node);
+        nodes.put(id, node);
         if (node.block instanceof ScopeBlock) {
             scopeSamples.put(node, new ArrayDeque<>());
+        }
+        return node;
+    }
+
+    GraphNode blockById(String id) {
+        GraphNode node = nodes.get(id);
+        if (node == null) {
+            throw new IllegalArgumentException("Unknown block ID '" + id + "'.");
         }
         return node;
     }
@@ -101,7 +134,7 @@ final class WorkbenchModel {
         }
         InputPort<Double> input = target.inputs.get(inputIndex);
         graph.disconnect(input);
-        input.setValue(0.0);
+        target.resetInput(inputIndex);
         return true;
     }
 
@@ -109,13 +142,13 @@ final class WorkbenchModel {
         requireNode(node);
         for (Connection wire : connections) {
             if (wire.source() == node) {
-                wire.target().inputs.get(wire.inputIndex()).setValue(0.0);
+                wire.target().resetInput(wire.inputIndex());
             }
         }
         graph.removeBlock(node.block);
         connections.removeIf(wire -> wire.source() == node || wire.target() == node);
         scopeSamples.remove(node);
-        nodes.remove(node);
+        nodes.remove(node.block.getId());
     }
 
     void moveBlock(GraphNode node, int x, int y) {
@@ -149,7 +182,7 @@ final class WorkbenchModel {
         Map<GraphNode, List<Sample>> traces = new HashMap<>();
         scopeSamples.forEach((node, samples) -> traces.put(node, List.copyOf(samples)));
         Map<GraphNode, PortValues> portValues = new HashMap<>();
-        for (GraphNode node : nodes) {
+        for (GraphNode node : nodes.values()) {
             portValues.put(node, new PortValues(node.inputs.stream().map(InputPort::getValue).toList(),
                     node.outputs.stream().map(OutputPort::getValue).toList()));
         }
@@ -157,7 +190,7 @@ final class WorkbenchModel {
     }
 
     private void requireNode(GraphNode node) {
-        if (!nodes.contains(node)) {
+        if (nodes.get(node.block.getId()) != node) {
             throw new IllegalArgumentException("Choose a block from the current graph.");
         }
     }

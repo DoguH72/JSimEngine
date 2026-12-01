@@ -61,7 +61,7 @@ final class ScopePanel extends JPanel {
                 return;
             }
             double minTime = first.timeSeconds();
-            double maxTime = Math.max(last.timeSeconds(), minTime + 0.1);
+            double maxTime = last.timeSeconds() > minTime ? last.timeSeconds() : minTime + 0.01;
             double peak = 1.0;
             for (WorkbenchModel.Sample sample : samples) {
                 if (Double.isFinite(sample.value())) {
@@ -106,7 +106,7 @@ final class ScopePanel extends JPanel {
             g.setColor(BORDER);
             g.drawLine(x, top, x, bottom);
             g.setColor(MUTED);
-            String label = String.format(Locale.ROOT, "%.2f", minTime + fraction * (maxTime - minTime));
+            String label = String.format(Locale.ROOT, "%.4g", minTime + fraction * (maxTime - minTime));
             g.drawString(label, x - g.getFontMetrics().stringWidth(label) / 2, bottom + 16);
         }
         for (int division = 0; division <= 4; division++) {

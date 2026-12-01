@@ -1,62 +1,113 @@
 # JSimEngine
-Simulink inspired Java engine for discrete signal simulation
 
-## Phase 3 demo
+JSimEngine is a Simulink-inspired Java app for building and running discrete-time
+signal models. Connect blocks on a Swing canvas, inspect their port values, and
+watch the resulting waveform on a Scope.
 
-Run the tests and print the sample tables from the project directory.
+## Run JSimEngine
 
-```text
-mvn test
-java -cp target/classes examples.Phase3Demo
-```
+### Portable Windows build
 
-The demo shows a sine wave and its amplified output, a square wave, a counter built
-with delayed feedback, and a constant flow rate integrated into a total.
+If you have `JSimEngine-Windows-x64.zip`, extract the whole archive, open the
+`JSimEngine` folder, and double-click `JSimEngine.exe`. The package includes Java.
+Keep the `app` and `runtime` folders beside the launcher.
 
-The graph evaluates its first tick at `0.00 s` and advances after each successful
-step. `new ExecutionGraph()` uses a `0.01 s` step, and `new ExecutionGraph(stepSizeSeconds)`
-selects a different fixed interval. Read the graph's time before stepping to label
-the outputs from that step.
+### Build from source
 
-## Phase 4 demo
-
-After running `mvn test`, print the execution batches and compare the parallel
-and serial outputs of a graph with two independent branches.
+You’ll need JDK 17 or newer and Maven. Use the folder containing
+[pom.xml](pom.xml) to build the app and launch the resulting JAR.
 
 ```text
-java -cp target/classes examples.Phase4Demo
+mvn package
+java -jar target/JSimEngine-1.0-SNAPSHOT-app.jar
 ```
 
-`graph.step()` runs a tick serially. Pass an `ExecutorService` to
-`graph.step(workers)` to parallelize batches of ready blocks. Each batch
-finishes before its wires deliver values to the next batch. Both modes use
-the same simulation clock and save block memory at the end of the tick.
+`mvn package` runs the tests and produces the desktop JAR with its dependencies.
+You can run just the tests with `mvn test`.
 
-The caller owns the worker pool and can reuse it across ticks. Call
-`step(workers)` from outside the pool, and keep graph and port edits between
-ticks. Blocks running in parallel should treat shared input values as read-only.
+## Try your first graph
 
-## Phase 5 Swing workbench
-
-Run the tests and open the desktop window from the project directory.
+The workbench opens with this graph ready to run.
 
 ```text
-mvn test
-java -cp target/classes workbench.SwingWorkbench
+[Sine Wave, 25 Hz] ──▶ [Gain ×2] ──▶ [Scope]
 ```
 
-The window opens with `Sine Wave → Gain → Scope`. Click **Step** twice to
-plot `0` at `0.00 s` and `2` at `0.01 s`. Use **Run** and **Pause** for continuous
-playback. Select the gain block while paused to change its multiplier.
+Click **Step** twice. The Scope plots `0` at `0.00 s` and `2` at `0.01 s`.
+Click **Run** to collect samples continuously or **Pause** to inspect the result.
+While paused, select the Gain block and change its multiplier to see how it
+changes the amplitude.
 
-Use **New graph** to start with an empty canvas. Add blocks from the palette,
-drag them into place, and drag an output port to an input port to connect them.
-Right-click a connected input to remove its wire. Select a Scope to display
-its most recent samples.
+To build your own graph, choose **New graph**, add blocks from the palette, and
+drag them into place. Drag a blue output port to a teal input port to connect
+them. Right-click a connected input to remove its wire. Select a block to see
+its latest port values, or select a Scope to see its waveform.
 
-## Optional later plans
+## Blocks
 
-- **Analog-to-digital conversion demo** to show how sample rate and quantization
-  resolution affect a waveform.
-- **Phase 7 stretch goal** to add a one-variable Kalman filter and plot the true
-  signal, noisy measurements, and filter estimate together.
+| Block | What it does |
+|---|---|
+| Constant | Produces the same value every tick. |
+| Sine Wave, Square Wave | Generate a sample at the current simulation time. |
+| Adder, Multiplier, Gain | Combine or scale input signals. |
+| Delay | Outputs the previous input sample, starting with its initial value. |
+| Integrator | Updates a stored total using Forward Euler. |
+| Scope | Displays samples from a connected signal over time. |
+
+### Example · RC low-pass filter
+
+This feedback graph models how a capacitor voltage responds to a square wave
+that switches between `+1 V` and `−1 V`.
+
+```text
+Square Wave ──▶ Adder.inA
+Adder.sum ──▶ Gain(×50) ──▶ Integrator ──▶ Scope
+Integrator ──▶ Gain(×−1) ──▶ Adder.inB
+```
+
+With the default `0.01 s` step, the Integrator moves its voltage halfway toward
+the input each tick. The Scope should show `0`, `0.50`, `0.75`, and `−0.125`
+over the first four ticks.
+
+## Save and reopen a graph
+
+Pause the simulation and use **Save JSON** to store the blocks, their settings
+and positions, the named wire connections, and the step size. **Open JSON**
+recreates the diagram and starts it at tick zero with the saved initial values.
+If a file fails validation, the workbench keeps the current diagram available.
+
+## How it works
+
+The engine builds on `AbstractBlock`, typed input and output ports, and
+`Wire<T>`. `ExecutionGraph` uses Kahn’s algorithm to find which blocks can
+evaluate with the inputs available on each tick. Delay and Integrator blocks
+publish stored values, which lets them participate in feedback loops. A loop
+that needs every block’s output on the same tick is rejected.
+
+By default, `graph.step()` runs serially. Java callers can pass an
+`ExecutorService` to `graph.step(workers)` to run independent blocks in parallel.
+The graph delivers each batch’s outputs before the next batch starts, then
+updates block memory and advances the clock. The default step is `0.01 s`, and
+Java callers can set another fixed interval through the graph constructor.
+
+The workbench follows **Model–View–Controller**. The model manages the graph and
+recorded samples, the controller handles actions and playback, and Swing draws
+the canvas and the Scope.
+
+| Directory | Contents |
+|---|---|
+| [Engine](src/main/java/engine) | Blocks, ports, wires, the simulation clock, and execution scheduling |
+| [Workbench](src/main/java/workbench) | Swing editor, playback, plotting, and JSON persistence |
+| [Console examples](src/main/java/examples) | Waveform, feedback, integration, and parallel execution demos |
+| [Tests](src/test/java) | Engine, clock, workbench, and JSON round-trip tests |
+
+## Planned experiments
+
+- A frequency spectrum for Scope samples using an FFT.
+- A first-order transfer function block for models expressed as `H(s)`.
+- An analog-to-digital conversion demo for sampling and quantization.
+- A one-variable Kalman filter for estimating a signal from noisy measurements.
+
+## License
+
+JSimEngine is available under the [MIT License](LICENSE).

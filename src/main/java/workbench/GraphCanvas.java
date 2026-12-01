@@ -61,13 +61,13 @@ final class GraphCanvas extends JPanel {
 
     void showGraph(List<GraphNode> nodes, List<WorkbenchModel.Connection> connections,
                    GraphNode selected, boolean editable) {
+        if (!editable || !this.nodes.equals(nodes)) {
+            clearGesture();
+        }
         this.nodes = nodes;
         this.connections = connections;
         this.selected = selected;
         this.editable = editable;
-        if (!editable) {
-            clearGesture();
-        }
         revalidate();
         repaint();
     }

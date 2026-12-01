@@ -14,26 +14,41 @@ import engine.SineWaveBlock;
 import engine.SquareWaveBlock;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /** A block and its layout on the canvas, with the numeric ports offered by the editor. */
 final class GraphNode {
     enum Kind {
-        SINE("Sine Wave", "25 Hz"),
-        SQUARE("Square Wave", "25 Hz"),
-        CONSTANT("Constant", "1.0"),
-        ADDER("Adder", "+"),
-        MULTIPLIER("Multiplier", "×"),
-        GAIN("Gain", ""),
-        DELAY("Delay", "1 tick"),
-        INTEGRATOR("Integrator", "Forward Euler"),
-        SCOPE("Scope", "Waveform");
+        SINE("Sine Wave", Map.of("amplitude", 1.0, "frequencyHz", 25.0, "phaseRadians", 0.0)),
+        SQUARE("Square Wave", Map.of("frequencyHz", 25.0, "highValue", 1.0, "lowValue", -1.0)),
+        CONSTANT("Constant", Map.of("value", 1.0)),
+        ADDER("Adder", Map.of()),
+        MULTIPLIER("Multiplier", Map.of()),
+        GAIN("Gain", Map.of("factor", 2.0)),
+        DELAY("Delay", Map.of("initialValue", 0.0)),
+        INTEGRATOR("Integrator", Map.of("initialValue", 0.0)),
+        SCOPE("Scope", Map.of());
 
         private final String label;
-        private final String detail;
+        final Map<String, Double> defaultSettings;
 
-        Kind(String label, String detail) {
+        Kind(String label, Map<String, Double> defaultSettings) {
             this.label = label;
-            this.detail = detail;
+            this.defaultSettings = defaultSettings;
+        }
+
+        String fileType() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+
+        static Kind fromFileType(String type) {
+            for (Kind kind : values()) {
+                if (kind.fileType().equals(type)) {
+                    return kind;
+                }
+            }
+            throw new IllegalArgumentException("Unknown block type '" + type + "'.");
         }
 
         @Override
@@ -46,59 +61,77 @@ final class GraphNode {
     final AbstractBlock block;
     final List<InputPort<Double>> inputs;
     final List<OutputPort<Double>> outputs;
+    private final Map<String, Double> initialSettings;
     private int x;
     private int y;
 
     private GraphNode(Kind kind, AbstractBlock block, List<InputPort<Double>> inputs,
-                      List<OutputPort<Double>> outputs, int x, int y) {
+                      List<OutputPort<Double>> outputs, int x, int y, Map<String, Double> settings) {
         this.kind = kind;
         this.block = block;
         this.inputs = inputs;
         this.outputs = outputs;
+        initialSettings = Map.copyOf(settings);
         moveTo(x, y);
     }
 
-    static GraphNode create(Kind kind, String id, int x, int y) {
+    static GraphNode create(Kind kind, String id, int x, int y, Map<String, Double> settings) {
+        if (!settings.keySet().equals(kind.defaultSettings.keySet())
+                || settings.values().stream().anyMatch(value -> value == null || !Double.isFinite(value))) {
+            throw new IllegalArgumentException(kind + " settings must be finite numbers with these names "
+                    + kind.defaultSettings.keySet() + ".");
+        }
         return switch (kind) {
             case SINE -> {
-                SineWaveBlock block = new SineWaveBlock(id, 1.0, 25.0, 0.0);
-                yield new GraphNode(kind, block, List.of(), List.of(block.getOutput()), x, y);
+                SineWaveBlock block = new SineWaveBlock(id, settings.get("amplitude"),
+                        settings.get("frequencyHz"), settings.get("phaseRadians"));
+                yield new GraphNode(kind, block, List.of(), List.of(block.getOutput()), x, y, settings);
             }
             case SQUARE -> {
-                SquareWaveBlock block = new SquareWaveBlock(id, 25.0, 1.0, -1.0);
-                yield new GraphNode(kind, block, List.of(), List.of(block.getOutput()), x, y);
+                SquareWaveBlock block = new SquareWaveBlock(id, settings.get("frequencyHz"),
+                        settings.get("highValue"), settings.get("lowValue"));
+                yield new GraphNode(kind, block, List.of(), List.of(block.getOutput()), x, y, settings);
             }
             case CONSTANT -> {
-                ConstantBlock block = new ConstantBlock(id, 1.0);
-                yield new GraphNode(kind, block, List.of(), List.of(block.getOutputPort()), x, y);
+                ConstantBlock block = new ConstantBlock(id, settings.get("value"));
+                yield new GraphNode(kind, block, List.of(), List.of(block.getOutputPort()), x, y, settings);
             }
             case ADDER -> {
                 AdderBlock block = new AdderBlock(id);
                 yield new GraphNode(kind, block, List.of(block.getInputA(), block.getInputB()),
-                        List.of(block.getOutputSum()), x, y);
+                        List.of(block.getOutputSum()), x, y, settings);
             }
             case MULTIPLIER -> {
                 MultiplierBlock block = new MultiplierBlock(id);
                 yield new GraphNode(kind, block, List.of(block.getInputA(), block.getInputB()),
-                        List.of(block.getOutputProduct()), x, y);
+                        List.of(block.getOutputProduct()), x, y, settings);
             }
             case GAIN -> {
-                GainBlock block = new GainBlock(id, 2.0);
-                yield new GraphNode(kind, block, List.of(block.getInput()), List.of(block.getOutput()), x, y);
+                GainBlock block = new GainBlock(id, settings.get("factor"));
+                yield new GraphNode(kind, block, List.of(block.getInput()), List.of(block.getOutput()), x, y, settings);
             }
             case DELAY -> {
-                DelayBlock<Double> block = new DelayBlock<>(id, 0.0);
-                yield new GraphNode(kind, block, List.of(block.getInput()), List.of(block.getOutput()), x, y);
+                DelayBlock<Double> block = new DelayBlock<>(id, settings.get("initialValue"));
+                yield new GraphNode(kind, block, List.of(block.getInput()), List.of(block.getOutput()), x, y, settings);
             }
             case INTEGRATOR -> {
-                IntegratorBlock block = new IntegratorBlock(id, 0.0);
-                yield new GraphNode(kind, block, List.of(block.getInput()), List.of(block.getOutput()), x, y);
+                IntegratorBlock block = new IntegratorBlock(id, settings.get("initialValue"));
+                yield new GraphNode(kind, block, List.of(block.getInput()), List.of(block.getOutput()), x, y, settings);
             }
             case SCOPE -> {
                 ScopeBlock block = new ScopeBlock(id);
-                yield new GraphNode(kind, block, List.of(block.getInput()), List.of(), x, y);
+                yield new GraphNode(kind, block, List.of(block.getInput()), List.of(), x, y, settings);
             }
         };
+    }
+
+    Map<String, Double> settings() {
+        return block instanceof GainBlock gain ? Map.of("factor", gain.getGainFactor()) : initialSettings;
+    }
+
+    void resetInput(int index) {
+        double defaultValue = kind == Kind.DELAY ? initialSettings.get("initialValue") : 0.0;
+        inputs.get(index).setValue(defaultValue);
     }
 
     int x() {
@@ -110,14 +143,25 @@ final class GraphNode {
     }
 
     void moveTo(int x, int y) {
+        // Leave room for the block and its ports in the canvas's integer coordinates.
+        int maxPosition = Integer.MAX_VALUE - 256;
+        if (x < 0 || y < 0 || x > maxPosition || y > maxPosition) {
+            throw new IllegalArgumentException("Block position is outside the canvas range.");
+        }
         this.x = x;
         this.y = y;
     }
 
     String detail() {
-        if (block instanceof GainBlock gain) {
-            return "×" + gain.getGainFactor();
-        }
-        return kind.detail;
+        return switch (kind) {
+            case SINE, SQUARE -> initialSettings.get("frequencyHz") + " Hz";
+            case CONSTANT -> initialSettings.get("value").toString();
+            case ADDER -> "+";
+            case MULTIPLIER -> "×";
+            case GAIN -> "×" + ((GainBlock) block).getGainFactor();
+            case DELAY -> "1 tick";
+            case INTEGRATOR -> "Forward Euler";
+            case SCOPE -> "Waveform";
+        };
     }
 }
