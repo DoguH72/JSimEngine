@@ -6,6 +6,29 @@ import java.util.*;
 public class ExecutionGraph {
     private final List<AbstractBlock> blocks = new ArrayList<>();
     private final List<Wire<?>> wires = new ArrayList<>();
+    private final SimulationClock clock;
+
+    public ExecutionGraph() {
+        this(SimulationClock.DEFAULT_STEP_SIZE_SECONDS);
+    }
+
+    public ExecutionGraph(double stepSizeSeconds) {
+        clock = new SimulationClock(stepSizeSeconds);
+    }
+
+    /** Returns the tick index that the next call to step will evaluate. */
+    public long getTick() {
+        return clock.getTick();
+    }
+
+    /** Returns the simulation time that the next call to step will evaluate. */
+    public double getTimeSeconds() {
+        return clock.getTimeSeconds();
+    }
+
+    public double getStepSizeSeconds() {
+        return clock.getStepSizeSeconds();
+    }
 
     public void addBlock(AbstractBlock block) {
         blocks.add(block);
@@ -16,6 +39,7 @@ public class ExecutionGraph {
         wires.add(wire);
     }
 
+    /** Orders blocks by the values they need from other blocks on this tick. */
     public List<AbstractBlock> getTopologicallySortedBlocks() {
         return getTopologicallySortedBlocks(indexOutputPorts());
     }
@@ -41,7 +65,8 @@ public class ExecutionGraph {
             AbstractBlock sourceBlock = outputPortToBlockMap.get(wire.getSource());
             AbstractBlock targetBlock = inputPortToBlockMap.get(wire.getTarget());
 
-            if (sourceBlock != null && targetBlock != null) {
+            // A memory block's input only affects its output on a later tick.
+            if (sourceBlock != null && targetBlock != null && !(targetBlock instanceof MemoryBlock<?>)) {
                 adjacencyList.get(sourceBlock).add(targetBlock);
                 inDegree.put(targetBlock, inDegree.get(targetBlock) + 1);
             }
@@ -89,6 +114,7 @@ public class ExecutionGraph {
         return outputPortToBlockMap;
     }
 
+    /** Evaluates one tick and advances the clock after preparing all state updates. */
     public void step() {
         Map<OutputPort<?>, AbstractBlock> outputPortToBlockMap = indexOutputPorts();
         List<AbstractBlock> sortedBlocks = getTopologicallySortedBlocks(outputPortToBlockMap);
@@ -104,11 +130,25 @@ public class ExecutionGraph {
             }
         }
 
+        double timeSeconds = clock.getTimeSeconds();
+        List<MemoryBlock<?>> memoryBlocks = new ArrayList<>();
         for (AbstractBlock block : sortedBlocks) {
-            block.evaluate();
+            block.evaluate(timeSeconds);
             for (Wire<?> wire : outgoingWiresByBlock.getOrDefault(block, List.of())) {
                 wire.transmit();
             }
+            if (block instanceof MemoryBlock<?> memoryBlock) {
+                memoryBlocks.add(memoryBlock);
+            }
+        }
+
+        for (MemoryBlock<?> memoryBlock : memoryBlocks) {
+            memoryBlock.prepareNextState(clock.getStepSizeSeconds());
+        }
+        // Check the clock can advance before committing the prepared state.
+        clock.advance();
+        for (MemoryBlock<?> memoryBlock : memoryBlocks) {
+            memoryBlock.commitNextState();
         }
     }
 

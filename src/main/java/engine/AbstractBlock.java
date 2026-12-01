@@ -17,6 +17,12 @@ public abstract class AbstractBlock {
 
     public abstract void evaluate();
 
+    /** Evaluates this block at the supplied simulation time, in seconds. */
+    public void evaluate(double timeSeconds) {
+        evaluate();
+    }
+
+
     public String getId() {return id;}
     public String getTitle() {return title;}
 
