@@ -2,12 +2,16 @@ package workbench;
 
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** Translates Swing actions into graph edits or requests for a single simulation tick. */
 final class WorkbenchController {
-    private final WorkbenchModel model = new WorkbenchModel();
+    private WorkbenchModel model = new WorkbenchModel();
     private boolean playing;
     private final ExecutorService simulationThread = Executors.newSingleThreadExecutor(
             action -> new Thread(action, "jsimengine-simulation"));
@@ -40,7 +44,7 @@ final class WorkbenchController {
 
     void newGraph() {
         if (canEdit()) {
-            model.clear();
+            model = new WorkbenchModel();
             selected = null;
             activeScope = null;
             updateGraph("Choose blocks from the palette to start.");
@@ -49,10 +53,64 @@ final class WorkbenchController {
 
     void loadExample() {
         if (canEdit()) {
+            model = new WorkbenchModel();
             activeScope = model.loadExample();
             selected = activeScope;
             updateGraph("Example ready.");
         }
+    }
+
+    void openJson() {
+        if (!canEdit()) {
+            return;
+        }
+        Path path = view.chooseJsonFile(false);
+        if (path == null) {
+            return;
+        }
+        try {
+            openGraph(path);
+        } catch (IOException failure) {
+            view.showFileError("Could not open graph", failure.getMessage());
+        }
+    }
+
+    void saveJson() {
+        if (!canEdit()) {
+            return;
+        }
+        Path path = view.chooseJsonFile(true);
+        if (path == null) {
+            return;
+        }
+        String name = path.getFileName().toString();
+        if (!name.toLowerCase(Locale.ROOT).endsWith(".json")) {
+            path = path.resolveSibling(name + ".json");
+        }
+        if (Files.exists(path) && !view.confirmReplace(path)) {
+            return;
+        }
+        try {
+            saveGraph(path);
+        } catch (IOException failure) {
+            view.showFileError("Could not save graph", failure.getMessage());
+        }
+    }
+
+    void openGraph(Path path) throws IOException {
+        WorkbenchModel loaded = GraphJsonStore.load(path);
+        model = loaded;
+        activeScope = model.nodes().stream()
+                .filter(node -> node.kind == GraphNode.Kind.SCOPE)
+                .findFirst().orElse(null);
+        selected = activeScope;
+        updateGraph("Opened " + path.getFileName() + ".");
+    }
+
+    void saveGraph(Path path) throws IOException {
+        GraphJsonStore.save(path, model);
+        status = "Saved " + path.getFileName() + ".";
+        render();
     }
 
     void addBlock(GraphNode.Kind kind) {

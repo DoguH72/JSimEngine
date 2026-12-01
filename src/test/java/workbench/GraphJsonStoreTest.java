@@ -1,0 +1,164 @@
+package workbench;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import javax.swing.SwingUtilities;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class GraphJsonStoreTest {
+    private static final double TOLERANCE = 1e-12;
+
+    @TempDir
+    Path directory;
+
+    @Test
+    void rcFilterRestoresItsLayoutSettingsAndFeedbackAtTickZero() throws IOException {
+        WorkbenchModel original = new WorkbenchModel();
+        GraphNode source = original.addBlock(GraphNode.Kind.SQUARE, 30, 60);
+        GraphNode difference = original.addBlock(GraphNode.Kind.ADDER, 220, 60);
+        GraphNode rate = original.addBlock(GraphNode.Kind.GAIN, 410, 60);
+        GraphNode integral = original.addBlock(GraphNode.Kind.INTEGRATOR, 600, 60);
+        GraphNode scope = original.addBlock(GraphNode.Kind.SCOPE, 790, 60);
+        GraphNode feedback = original.addBlock(GraphNode.Kind.GAIN, 30, 200);
+        original.changeGain(rate, 50.0);
+        original.changeGain(feedback, -1.0);
+        original.connect(source, 0, difference, 0);
+        original.connect(feedback, 0, difference, 1);
+        original.connect(difference, 0, rate, 0);
+        original.connect(rate, 0, integral, 0);
+        original.connect(integral, 0, scope, 0);
+        original.connect(integral, 0, feedback, 0);
+        for (int tick = 0; tick < 7; tick++) {
+            original.step();
+        }
+
+        Path file = directory.resolve("rc-filter.json");
+        GraphJsonStore.save(file, original);
+        WorkbenchModel reopened = GraphJsonStore.load(file);
+        GraphNode restoredScope = reopened.blockById(scope.block.getId());
+
+        assertEquals(0L, reopened.snapshot().tick());
+        assertTrue(reopened.snapshot().samplesFor(restoredScope).isEmpty());
+        assertEquals(6, reopened.connections().size());
+        assertTrue(Files.readString(file).contains("\"port\": \"inB\""));
+        assertEquals(rate.x(), reopened.blockById(rate.block.getId()).x());
+        assertEquals(feedback.y(), reopened.blockById(feedback.block.getId()).y());
+        assertEquals(50.0, reopened.blockById(rate.block.getId()).settings().get("factor"), TOLERANCE);
+        assertEquals(-1.0, reopened.blockById(feedback.block.getId()).settings().get("factor"), TOLERANCE);
+
+        double[] expected = {0.0, 0.50, 0.75, -0.125};
+        for (int tick = 0; tick < expected.length; tick++) {
+            WorkbenchModel.Sample sample = reopened.step().samplesFor(restoredScope).get(tick);
+            assertEquals(tick * 0.01, sample.timeSeconds(), TOLERANCE);
+            assertEquals(expected[tick], sample.value(), TOLERANCE);
+        }
+    }
+
+    @Test
+    void keepsNondefaultStepAndBlockParametersAndAvoidsReusingLoadedIds() throws IOException {
+        WorkbenchModel original = new WorkbenchModel(0.005);
+        GraphNode source = original.addBlock(GraphNode.Kind.CONSTANT, "block-1", 25, 30, Map.of("value", 8.0));
+        GraphNode delay = original.addBlock(GraphNode.Kind.DELAY, "memory", 200, 30, Map.of("initialValue", 4.0));
+        GraphNode integral = original.addBlock(GraphNode.Kind.INTEGRATOR, "total", 400, 30,
+                Map.of("initialValue", 3.0));
+        original.addBlock(GraphNode.Kind.SINE, "wave", 600, 30,
+                Map.of("amplitude", 2.0, "frequencyHz", 10.0, "phaseRadians", Math.PI / 2));
+        original.connect(source, 0, delay, 0);
+        original.connect(source, 0, integral, 0);
+
+        Path file = directory.resolve("custom.json");
+        GraphJsonStore.save(file, original);
+        WorkbenchModel reopened = GraphJsonStore.load(file);
+        GraphNode restoredDelay = reopened.blockById("memory");
+        GraphNode restoredIntegral = reopened.blockById("total");
+        GraphNode restoredSine = reopened.blockById("wave");
+
+        assertEquals("block-2", reopened.addBlock(GraphNode.Kind.GAIN, 25, 175).block.getId());
+        assertEquals(0.005, reopened.stepSizeSeconds(), TOLERANCE);
+        WorkbenchModel.Snapshot first = reopened.step();
+        assertEquals(4.0, first.portValues().get(restoredDelay).outputs().get(0), TOLERANCE);
+        assertEquals(3.0, first.portValues().get(restoredIntegral).outputs().get(0), TOLERANCE);
+        assertEquals(2.0, first.portValues().get(restoredSine).outputs().get(0), TOLERANCE);
+        assertEquals(3.04, reopened.step().portValues().get(restoredIntegral).outputs().get(0), TOLERANCE);
+
+        GraphJsonStore.save(file, reopened);
+        assertEquals(0.005, GraphJsonStore.load(file).stepSizeSeconds(), TOLERANCE);
+    }
+
+    @Test
+    void rejectsUnsupportedVersionsAndMalformedJson() throws IOException {
+        Path file = directory.resolve("invalid.json");
+        Files.writeString(file, """
+                {"version":2,"stepSizeSeconds":0.01,"blocks":[],"wires":[]}
+                """);
+        assertTrue(assertThrows(IOException.class, () -> GraphJsonStore.load(file))
+                .getMessage().contains("Unsupported graph version 2"));
+        Files.writeString(file, """
+                {"version":1,"stepSizeSeconds":0.01,"blocks":[],"wires":[],}
+                """);
+        assertTrue(assertThrows(IOException.class, () -> GraphJsonStore.load(file))
+                .getMessage().contains("Invalid JSON"));
+    }
+
+    @Test
+    void validatesPortNamesDuplicateIdsAndSameTickLoops() throws IOException {
+        Path file = directory.resolve("connections.json");
+        String header = """
+                {"version":1,"stepSizeSeconds":0.01,"blocks":[
+                  {"id":"left","type":"gain","x":0,"y":0,"settings":{"factor":2}},
+                  {"id":"right","type":"gain","x":200,"y":0,"settings":{"factor":3}}
+                ],"wires":
+                """;
+        String wire = """
+                {"from":{"blockId":"left","port":"out"},"to":{"blockId":"right","port":"in"}}
+                """;
+
+        Files.writeString(file, header + "[" + wire.replace("\"out\"", "\"missing\"") + "]}");
+        assertTrue(assertThrows(IOException.class, () -> GraphJsonStore.load(file))
+                .getMessage().contains("no output port named 'missing'"));
+        Files.writeString(file, header.replace("\"right\"", "\"left\"") + "[]}");
+        assertTrue(assertThrows(IOException.class, () -> GraphJsonStore.load(file))
+                .getMessage().contains("unique"));
+        String reverse = wire.replace("\"left\"", "\"temporary\"").replace("\"right\"", "\"left\"")
+                .replace("\"temporary\"", "\"right\"");
+        Files.writeString(file, header + "[" + wire + "," + reverse + "]}");
+        assertTrue(assertThrows(IOException.class, () -> GraphJsonStore.load(file))
+                .getMessage().contains("same-tick loop"));
+    }
+
+    @Test
+    void failedOpenKeepsTheCurrentWorkbenchGraph() throws Exception {
+        WorkbenchModel original = new WorkbenchModel();
+        original.addBlock(GraphNode.Kind.GAIN, "my-gain", 60, 75, Map.of("factor", 17.0));
+        Path valid = directory.resolve("valid.json");
+        Path invalid = directory.resolve("broken.json");
+        Path afterFailure = directory.resolve("after-failure.json");
+        GraphJsonStore.save(valid, original);
+        Files.writeString(invalid, "{}");
+
+        SwingUtilities.invokeAndWait(() -> {
+            WorkbenchController controller = new WorkbenchController();
+            try {
+                controller.openGraph(valid);
+                assertThrows(IOException.class, () -> controller.openGraph(invalid));
+                controller.saveGraph(afterFailure);
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            } finally {
+                controller.close();
+            }
+        });
+
+        assertEquals(17.0, GraphJsonStore.load(afterFailure).blockById("my-gain").settings().get("factor"),
+                TOLERANCE);
+    }
+}

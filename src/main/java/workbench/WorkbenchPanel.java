@@ -4,18 +4,22 @@ import engine.GainBlock;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -36,12 +40,15 @@ final class WorkbenchPanel extends JPanel {
     private final JButton removeBlock;
     private final JButton newGraph;
     private final JButton loadExample;
+    private final JButton openJson;
+    private final JButton saveJson;
     private final JButton step;
     private final JButton run;
     private final JButton pause;
     private final JButton applyGain;
     private GraphNode inspectorNode;
     private Double inspectorGain;
+    private JFileChooser fileChooser;
 
     WorkbenchPanel(WorkbenchController controller) {
         super(new BorderLayout(12, 12));
@@ -52,6 +59,8 @@ final class WorkbenchPanel extends JPanel {
         removeBlock = button("Remove block", controller::removeSelected, false);
         newGraph = button("New graph", controller::newGraph, false);
         loadExample = button("Load example", controller::loadExample, false);
+        openJson = button("Open JSON", controller::openJson, false);
+        saveJson = button("Save JSON", controller::saveJson, false);
         step = button("Step", controller::step, true);
         run = button("Run", controller::run, false);
         pause = button("Pause", controller::pause, false);
@@ -77,6 +86,8 @@ final class WorkbenchPanel extends JPanel {
         left.add(title);
         left.add(newGraph);
         left.add(loadExample);
+        left.add(openJson);
+        left.add(saveJson);
         clock.setForeground(MUTED);
         clock.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 10));
         right.add(clock);
@@ -165,7 +176,7 @@ final class WorkbenchPanel extends JPanel {
                    boolean editable, boolean playing, String message) {
         canvas.showGraph(nodes, connections, selected, editable);
         scopePlot.showTrace(activeScope, snapshot.samplesFor(activeScope));
-        clock.setText(String.format(Locale.ROOT, "Tick %d  ·  Next t %.2f s",
+        clock.setText(String.format(Locale.ROOT, "Tick %d  ·  Next t %.4g s",
                 snapshot.tick(), snapshot.nextTimeSeconds()));
         status.setText(message);
         step.setEnabled(editable);
@@ -173,10 +184,31 @@ final class WorkbenchPanel extends JPanel {
         pause.setEnabled(playing);
         newGraph.setEnabled(editable);
         loadExample.setEnabled(editable);
+        openJson.setEnabled(editable);
+        saveJson.setEnabled(editable);
         palette.setEnabled(editable);
         addBlock.setEnabled(editable);
         removeBlock.setEnabled(editable && selected != null);
         showInspector(selected, editable, snapshot.portValues());
+    }
+
+    Path chooseJsonFile(boolean saving) {
+        if (fileChooser == null) {
+            fileChooser = new JFileChooser();
+            fileChooser.setFileFilter(new FileNameExtensionFilter("JSimEngine graph (*.json)", "json"));
+        }
+        fileChooser.setDialogTitle(saving ? "Save graph" : "Open graph");
+        int result = saving ? fileChooser.showSaveDialog(this) : fileChooser.showOpenDialog(this);
+        return result == JFileChooser.APPROVE_OPTION ? fileChooser.getSelectedFile().toPath() : null;
+    }
+
+    boolean confirmReplace(Path path) {
+        return JOptionPane.showConfirmDialog(this, "Replace " + path.getFileName() + "?", "Save graph",
+                JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE) == JOptionPane.YES_OPTION;
+    }
+
+    void showFileError(String title, String message) {
+        JOptionPane.showMessageDialog(this, message, title, JOptionPane.ERROR_MESSAGE);
     }
 
     private void showInspector(GraphNode selected, boolean editable,
