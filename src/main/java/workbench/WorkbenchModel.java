@@ -1,0 +1,164 @@
+package workbench;
+
+import engine.ExecutionGraph;
+import engine.GainBlock;
+import engine.InputPort;
+import engine.OutputPort;
+import engine.ScopeBlock;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Owns the editable graph and the samples from completed simulation ticks. */
+final class WorkbenchModel {
+    private static final int SCOPE_CAPACITY = 512;
+
+    record Connection(GraphNode source, int outputIndex, GraphNode target, int inputIndex) {
+    }
+
+    record Sample(double timeSeconds, double value) {
+    }
+
+    record PortValues(List<Double> inputs, List<Double> outputs) {
+    }
+
+    record Snapshot(long tick, double nextTimeSeconds, Map<GraphNode, List<Sample>> traces,
+                    Map<GraphNode, PortValues> portValues) {
+        List<Sample> samplesFor(GraphNode scope) {
+            return scope == null ? List.of() : traces.getOrDefault(scope, List.of());
+        }
+    }
+
+    private ExecutionGraph graph = new ExecutionGraph();
+    private final List<GraphNode> nodes = new ArrayList<>();
+    private final List<Connection> connections = new ArrayList<>();
+    private final Map<GraphNode, ArrayDeque<Sample>> scopeSamples = new HashMap<>();
+    private int nextBlockId = 1;
+
+    List<GraphNode> nodes() {
+        return List.copyOf(nodes);
+    }
+
+    List<Connection> connections() {
+        return List.copyOf(connections);
+    }
+
+    void clear() {
+        graph = new ExecutionGraph();
+        nodes.clear();
+        connections.clear();
+        scopeSamples.clear();
+        nextBlockId = 1;
+    }
+
+    GraphNode loadExample() {
+        clear();
+        GraphNode sine = addBlock(GraphNode.Kind.SINE, 45, 80);
+        GraphNode gain = addBlock(GraphNode.Kind.GAIN, 270, 80);
+        GraphNode scope = addBlock(GraphNode.Kind.SCOPE, 495, 80);
+        connect(sine, 0, gain, 0);
+        connect(gain, 0, scope, 0);
+        return scope;
+    }
+
+    GraphNode addBlock(GraphNode.Kind kind, int x, int y) {
+        GraphNode node = GraphNode.create(kind, "block-" + nextBlockId++, x, y);
+        graph.addBlock(node.block);
+        nodes.add(node);
+        if (node.block instanceof ScopeBlock) {
+            scopeSamples.put(node, new ArrayDeque<>());
+        }
+        return node;
+    }
+
+    void connect(GraphNode source, int outputIndex, GraphNode target, int inputIndex) {
+        requireNode(source);
+        requireNode(target);
+        InputPort<Double> input = target.inputs.get(inputIndex);
+        for (Connection connection : connections) {
+            if (connection.target() == target && connection.inputIndex() == inputIndex) {
+                throw new IllegalArgumentException("That input already has a wire.");
+            }
+        }
+
+        graph.connect(source.outputs.get(outputIndex), input);
+        try {
+            graph.getTopologicallySortedBlocks();
+        } catch (IllegalStateException cycle) {
+            graph.disconnect(input);
+            throw new IllegalArgumentException("This connection forms a same-tick loop.", cycle);
+        }
+        connections.add(new Connection(source, outputIndex, target, inputIndex));
+    }
+
+    boolean disconnect(GraphNode target, int inputIndex) {
+        requireNode(target);
+        if (!connections.removeIf(wire -> wire.target() == target && wire.inputIndex() == inputIndex)) {
+            return false;
+        }
+        InputPort<Double> input = target.inputs.get(inputIndex);
+        graph.disconnect(input);
+        input.setValue(0.0);
+        return true;
+    }
+
+    void removeBlock(GraphNode node) {
+        requireNode(node);
+        for (Connection wire : connections) {
+            if (wire.source() == node) {
+                wire.target().inputs.get(wire.inputIndex()).setValue(0.0);
+            }
+        }
+        graph.removeBlock(node.block);
+        connections.removeIf(wire -> wire.source() == node || wire.target() == node);
+        scopeSamples.remove(node);
+        nodes.remove(node);
+    }
+
+    void moveBlock(GraphNode node, int x, int y) {
+        requireNode(node);
+        node.moveTo(x, y);
+    }
+
+    void changeGain(GraphNode node, double factor) {
+        requireNode(node);
+        if (!(node.block instanceof GainBlock gain) || !Double.isFinite(factor)) {
+            throw new IllegalArgumentException("Enter a finite gain value.");
+        }
+        gain.setGainFactor(factor);
+    }
+
+    Snapshot step() {
+        double sampleTime = graph.getTimeSeconds();
+        graph.step();
+        for (Map.Entry<GraphNode, ArrayDeque<Sample>> entry : scopeSamples.entrySet()) {
+            ScopeBlock scope = (ScopeBlock) entry.getKey().block;
+            ArrayDeque<Sample> samples = entry.getValue();
+            if (samples.size() == SCOPE_CAPACITY) {
+                samples.removeFirst();
+            }
+            samples.addLast(new Sample(sampleTime, scope.getSample()));
+        }
+        return snapshot();
+    }
+
+    Snapshot snapshot() {
+        Map<GraphNode, List<Sample>> traces = new HashMap<>();
+        scopeSamples.forEach((node, samples) -> traces.put(node, List.copyOf(samples)));
+        Map<GraphNode, PortValues> portValues = new HashMap<>();
+        for (GraphNode node : nodes) {
+            portValues.put(node, new PortValues(node.inputs.stream().map(InputPort::getValue).toList(),
+                    node.outputs.stream().map(OutputPort::getValue).toList()));
+        }
+        return new Snapshot(graph.getTick(), graph.getTimeSeconds(), Map.copyOf(traces), Map.copyOf(portValues));
+    }
+
+    private void requireNode(GraphNode node) {
+        if (!nodes.contains(node)) {
+            throw new IllegalArgumentException("Choose a block from the current graph.");
+        }
+    }
+}

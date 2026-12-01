@@ -49,6 +49,18 @@ public class ExecutionGraph {
         wires.add(wire);
     }
 
+    public void disconnect(InputPort<?> target) {
+        wires.removeIf(wire -> wire.getTarget() == target);
+    }
+
+    public void removeBlock(AbstractBlock block) {
+        if (blocks.remove(block)) {
+            List<InputPort<?>> inputs = block.getInputPorts();
+            List<OutputPort<?>> outputs = block.getOutputPorts();
+            wires.removeIf(wire -> inputs.contains(wire.getTarget()) || outputs.contains(wire.getSource()));
+        }
+    }
+
     /** Orders blocks by the values they need from other blocks on this tick. */
     public List<AbstractBlock> getTopologicallySortedBlocks() {
         List<AbstractBlock> sortedBlocks = new ArrayList<>(blocks.size());

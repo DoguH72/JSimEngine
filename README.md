@@ -36,6 +36,24 @@ The caller owns the worker pool and can reuse it across ticks. Call
 `step(workers)` from outside the pool, and keep graph and port edits between
 ticks. Blocks running in parallel should treat shared input values as read-only.
 
+## Phase 5 Swing workbench
+
+Run the tests and open the desktop window from the project directory.
+
+```text
+mvn test
+java -cp target/classes workbench.SwingWorkbench
+```
+
+The window opens with `Sine Wave → Gain → Scope`. Click **Step** twice to
+plot `0` at `0.00 s` and `2` at `0.01 s`. Use **Run** and **Pause** for continuous
+playback. Select the gain block while paused to change its multiplier.
+
+Use **New graph** to start with an empty canvas. Add blocks from the palette,
+drag them into place, and drag an output port to an input port to connect them.
+Right-click a connected input to remove its wire. Select a Scope to display
+its most recent samples.
+
 ## Optional later plans
 
 - **Analog-to-digital conversion demo** to show how sample rate and quantization
