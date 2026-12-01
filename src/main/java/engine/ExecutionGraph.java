@@ -1,12 +1,22 @@
 package engine;
 
-
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Queue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class ExecutionGraph {
     private final List<AbstractBlock> blocks = new ArrayList<>();
     private final List<Wire<?>> wires = new ArrayList<>();
     private final SimulationClock clock;
+    private final AtomicBoolean stepping = new AtomicBoolean();
 
     public ExecutionGraph() {
         this(SimulationClock.DEFAULT_STEP_SIZE_SECONDS);
@@ -34,26 +44,35 @@ public class ExecutionGraph {
         blocks.add(block);
     }
 
-    public <T> void connect(OutputPort<T> source, InputPort<T> target){
-        Wire<T> wire = new Wire<>(source,target);
+    public <T> void connect(OutputPort<T> source, InputPort<T> target) {
+        Wire<T> wire = new Wire<>(source, target);
         wires.add(wire);
     }
 
     /** Orders blocks by the values they need from other blocks on this tick. */
     public List<AbstractBlock> getTopologicallySortedBlocks() {
-        return getTopologicallySortedBlocks(indexOutputPorts());
+        List<AbstractBlock> sortedBlocks = new ArrayList<>(blocks.size());
+        for (List<AbstractBlock> batch : getExecutionBatches()) {
+            sortedBlocks.addAll(batch);
+        }
+        return sortedBlocks;
     }
 
-    private List<AbstractBlock> getTopologicallySortedBlocks(
+    /** Groups blocks that can evaluate together with the inputs available in each batch. */
+    public List<List<AbstractBlock>> getExecutionBatches() {
+        return getExecutionBatches(indexOutputPorts());
+    }
+
+    private List<List<AbstractBlock>> getExecutionBatches(
             Map<OutputPort<?>, AbstractBlock> outputPortToBlockMap) {
         Map<AbstractBlock, Integer> inDegree = new HashMap<>();
         Map<AbstractBlock, List<AbstractBlock>> adjacencyList = new HashMap<>();
 
         for (AbstractBlock block : blocks) {
-            inDegree.put(block,0);
+            inDegree.put(block, 0);
             adjacencyList.put(block, new ArrayList<>());
-
         }
+
         Map<InputPort<?>, AbstractBlock> inputPortToBlockMap = new HashMap<>();
         for (AbstractBlock block : blocks) {
             for (InputPort<?> port : block.getInputPorts()) {
@@ -72,36 +91,39 @@ public class ExecutionGraph {
             }
         }
 
-        
-        Queue<AbstractBlock> queue = new LinkedList<>();
+        Queue<AbstractBlock> queue = new ArrayDeque<>();
         for (AbstractBlock block : blocks) {
             if (inDegree.get(block) == 0) {
                 queue.add(block);
             }
         }
 
-        List<AbstractBlock> sortedList = new ArrayList<>();
-
-        
+        List<List<AbstractBlock>> batches = new ArrayList<>();
+        int scheduledBlocks = 0;
         while (!queue.isEmpty()) {
-            AbstractBlock current = queue.poll();
-            sortedList.add(current);
-
-            for (AbstractBlock neighbor : adjacencyList.get(current)) {
-                inDegree.put(neighbor, inDegree.get(neighbor) - 1);
-                if (inDegree.get(neighbor) == 0) {
-                    queue.add(neighbor);
+            // Blocks unlocked by this batch join the queue for the next one.
+            int batchSize = queue.size();
+            List<AbstractBlock> batch = new ArrayList<>(batchSize);
+            for (int position = 0; position < batchSize; position++) {
+                AbstractBlock current = queue.remove();
+                batch.add(current);
+                for (AbstractBlock neighbor : adjacencyList.get(current)) {
+                    int remainingDependencies = inDegree.get(neighbor) - 1;
+                    inDegree.put(neighbor, remainingDependencies);
+                    if (remainingDependencies == 0) {
+                        queue.add(neighbor);
+                    }
                 }
             }
+            batches.add(batch);
+            scheduledBlocks += batchSize;
         }
 
-        
-        if (sortedList.size() != blocks.size()) {
+        if (scheduledBlocks != blocks.size()) {
             throw new IllegalStateException("Cyclic dependency detected in execution graph!");
         }
 
-        return sortedList;
-    
+        return batches;
     }
 
     private Map<OutputPort<?>, AbstractBlock> indexOutputPorts() {
@@ -116,8 +138,35 @@ public class ExecutionGraph {
 
     /** Evaluates one tick and advances the clock after preparing all state updates. */
     public void step() {
+        stepUsing(null);
+    }
+
+    /**
+     * Evaluates one tick, using the supplied executor for batches with multiple blocks.
+     * Call from outside the worker pool and keep the executor running until the step returns.
+     * Blocks may read their inputs and update their own outputs without mutating shared signals.
+     * Graph edits and calls to step belong between completed ticks.
+     *
+     * @throws java.util.concurrent.CompletionException if a worker fails or a task is rejected
+     */
+    public void step(ExecutorService executor) {
+        stepUsing(Objects.requireNonNull(executor, "executor"));
+    }
+
+    private void stepUsing(ExecutorService executor) {
+        if (!stepping.compareAndSet(false, true)) {
+            throw new IllegalStateException("This graph is already evaluating a tick.");
+        }
+        try {
+            evaluateTick(executor);
+        } finally {
+            stepping.set(false);
+        }
+    }
+
+    private void evaluateTick(ExecutorService executor) {
         Map<OutputPort<?>, AbstractBlock> outputPortToBlockMap = indexOutputPorts();
-        List<AbstractBlock> sortedBlocks = getTopologicallySortedBlocks(outputPortToBlockMap);
+        List<List<AbstractBlock>> batches = getExecutionBatches(outputPortToBlockMap);
         Map<AbstractBlock, List<Wire<?>>> outgoingWiresByBlock = new HashMap<>();
 
         for (Wire<?> wire : wires) {
@@ -132,13 +181,21 @@ public class ExecutionGraph {
 
         double timeSeconds = clock.getTimeSeconds();
         List<MemoryBlock<?>> memoryBlocks = new ArrayList<>();
-        for (AbstractBlock block : sortedBlocks) {
-            block.evaluate(timeSeconds);
-            for (Wire<?> wire : outgoingWiresByBlock.getOrDefault(block, List.of())) {
-                wire.transmit();
+        for (List<AbstractBlock> batch : batches) {
+            boolean parallel = executor != null && batch.size() > 1;
+            if (parallel) {
+                evaluateInParallel(batch, timeSeconds, executor);
             }
-            if (block instanceof MemoryBlock<?> memoryBlock) {
-                memoryBlocks.add(memoryBlock);
+            for (AbstractBlock block : batch) {
+                if (!parallel) {
+                    block.evaluate(timeSeconds);
+                }
+                for (Wire<?> wire : outgoingWiresByBlock.getOrDefault(block, List.of())) {
+                    wire.transmit();
+                }
+                if (block instanceof MemoryBlock<?> memoryBlock) {
+                    memoryBlocks.add(memoryBlock);
+                }
             }
         }
 
@@ -152,7 +209,19 @@ public class ExecutionGraph {
         }
     }
 
+    private static void evaluateInParallel(List<AbstractBlock> batch, double timeSeconds, ExecutorService executor) {
+        List<CompletableFuture<Void>> tasks = new ArrayList<>(batch.size());
+        try {
+            for (AbstractBlock block : batch) {
+                tasks.add(CompletableFuture.runAsync(() -> block.evaluate(timeSeconds), executor));
+            }
+        } catch (RejectedExecutionException failure) {
+            tasks.add(CompletableFuture.failedFuture(failure));
+        }
+        // Wait for every submitted worker even when a worker or submission fails.
+        CompletableFuture.allOf(tasks.toArray(CompletableFuture<?>[]::new)).join();
+    }
+
     public List<AbstractBlock> getBlocks() {return blocks;}
     public List<Wire<?>> getWires() {return wires;}
-
 }
