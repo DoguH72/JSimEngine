@@ -6,6 +6,8 @@ import engine.InputPort;
 import engine.OutputPort;
 import engine.ScopeBlock;
 import engine.SimulationClock;
+import engine.SineWaveBlock;
+import engine.SquareWaveBlock;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -127,6 +129,19 @@ final class WorkbenchModel {
         connections.add(new Connection(source, outputIndex, target, inputIndex));
     }
 
+    boolean moveConnection(Connection wire, GraphNode target, int inputIndex) {
+        if (!connections.contains(wire)) {
+            throw new IllegalArgumentException("That wire is no longer connected.");
+        }
+        if (wire.target() == target && wire.inputIndex() == inputIndex) {
+            return false;
+        }
+        // Validate the replacement before removing the original. Both wires share a source.
+        connect(wire.source(), wire.outputIndex(), target, inputIndex);
+        disconnect(wire.target(), wire.inputIndex());
+        return true;
+    }
+
     boolean disconnect(GraphNode target, int inputIndex) {
         requireNode(target);
         if (!connections.removeIf(wire -> wire.target() == target && wire.inputIndex() == inputIndex)) {
@@ -162,6 +177,26 @@ final class WorkbenchModel {
             throw new IllegalArgumentException("Enter a finite gain value.");
         }
         gain.setGainFactor(factor);
+    }
+
+    void changeSine(GraphNode node, double amplitude, double frequencyHz) {
+        requireNode(node);
+        if (!(node.block instanceof SineWaveBlock sine)) {
+            throw new IllegalArgumentException("Select a sine wave to edit its settings.");
+        }
+        sine.setParameters(amplitude, frequencyHz);
+    }
+
+    void changeSquare(GraphNode node, double frequencyHz, double highValue, double lowValue) {
+        requireNode(node);
+        if (!(node.block instanceof SquareWaveBlock square)) {
+            throw new IllegalArgumentException("Select a square wave to edit its settings.");
+        }
+        square.setParameters(frequencyHz, highValue, lowValue);
+    }
+
+    void clearSamples(GraphNode scope) {
+        scopeSamples.get(scope).clear();
     }
 
     Snapshot step() {
