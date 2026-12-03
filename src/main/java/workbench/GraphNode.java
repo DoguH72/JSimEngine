@@ -126,7 +126,18 @@ final class GraphNode {
     }
 
     Map<String, Double> settings() {
-        return block instanceof GainBlock gain ? Map.of("factor", gain.getGainFactor()) : initialSettings;
+        if (block instanceof GainBlock gain) {
+            return Map.of("factor", gain.getGainFactor());
+        }
+        if (block instanceof SineWaveBlock sine) {
+            return Map.of("amplitude", sine.getAmplitude(), "frequencyHz", sine.getFrequencyHz(),
+                    "phaseRadians", initialSettings.get("phaseRadians"));
+        }
+        if (block instanceof SquareWaveBlock square) {
+            return Map.of("frequencyHz", square.getFrequencyHz(),
+                    "highValue", square.getHighValue(), "lowValue", square.getLowValue());
+        }
+        return initialSettings;
     }
 
     void resetInput(int index) {
@@ -154,7 +165,8 @@ final class GraphNode {
 
     String detail() {
         return switch (kind) {
-            case SINE, SQUARE -> initialSettings.get("frequencyHz") + " Hz";
+            case SINE -> ((SineWaveBlock) block).getFrequencyHz() + " Hz";
+            case SQUARE -> ((SquareWaveBlock) block).getFrequencyHz() + " Hz";
             case CONSTANT -> initialSettings.get("value").toString();
             case ADDER -> "+";
             case MULTIPLIER -> "×";

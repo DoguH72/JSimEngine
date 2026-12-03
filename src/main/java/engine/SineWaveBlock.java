@@ -1,19 +1,34 @@
 package engine;
 
 public final class SineWaveBlock extends WaveformBlock {
-    private final double amplitude;
-    private final double frequencyHz;
+    private double amplitude;
+    private double frequencyHz;
     private final double phaseRadians;
 
     public SineWaveBlock(String id, double amplitude, double frequencyHz, double phaseRadians) {
         super(id, "Sine Wave");
-        if (!Double.isFinite(amplitude) || !Double.isFinite(phaseRadians)
-                || !Double.isFinite(frequencyHz) || frequencyHz < 0.0) {
-            throw new IllegalArgumentException("Sine parameters must be finite and frequency nonnegative.");
+        if (!Double.isFinite(phaseRadians)) {
+            throw new IllegalArgumentException("Sine phase must be finite.");
+        }
+        this.phaseRadians = phaseRadians;
+        setParameters(amplitude, frequencyHz);
+    }
+
+    /** Updates the parameters between simulation ticks. */
+    public void setParameters(double amplitude, double frequencyHz) {
+        if (!Double.isFinite(amplitude) || !Double.isFinite(frequencyHz) || frequencyHz < 0.0) {
+            throw new IllegalArgumentException("Enter a finite amplitude and a finite, nonnegative frequency.");
         }
         this.amplitude = amplitude;
         this.frequencyHz = frequencyHz;
-        this.phaseRadians = phaseRadians;
+    }
+
+    public double getAmplitude() {
+        return amplitude;
+    }
+
+    public double getFrequencyHz() {
+        return frequencyHz;
     }
 
     @Override

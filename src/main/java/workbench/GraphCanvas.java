@@ -35,6 +35,7 @@ final class GraphCanvas extends JPanel {
     private Point dragOffset;
     private PortHit wireStart;
     private Point wireEnd;
+    private WorkbenchModel.Connection liftedWire;
 
     GraphCanvas(WorkbenchController controller) {
         this.controller = controller;
@@ -99,6 +100,9 @@ final class GraphCanvas extends JPanel {
 
             g.setStroke(new BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             for (WorkbenchModel.Connection connection : connections) {
+                if (connection.equals(liftedWire)) {
+                    continue;
+                }
                 Point start = portCenter(connection.source(), true, connection.outputIndex());
                 Point end = portCenter(connection.target(), false, connection.inputIndex());
                 drawWire(g, start, end);
@@ -201,6 +205,19 @@ final class GraphCanvas extends JPanel {
             repaint();
             return;
         }
+        PortHit input = editable ? findPort(point, false) : null;
+        if (input != null) {
+            for (WorkbenchModel.Connection connection : connections) {
+                if (connection.target() == input.node() && connection.inputIndex() == input.index()) {
+                    controller.select(input.node());
+                    liftedWire = connection;
+                    wireStart = new PortHit(connection.source(), connection.outputIndex());
+                    wireEnd = portCenter(input.node(), false, input.index());
+                    repaint();
+                    return;
+                }
+            }
+        }
         GraphNode node = findNode(point);
         controller.select(node);
         if (node != null && editable) {
@@ -222,11 +239,19 @@ final class GraphCanvas extends JPanel {
 
     private void finishGesture(Point point) {
         PortHit start = wireStart;
+        WorkbenchModel.Connection original = liftedWire;
         clearGesture();
         if (start != null) {
             PortHit input = findPort(point, false);
             if (input != null) {
-                controller.connect(start.node(), start.index(), input.node(), input.index());
+                if (original == null) {
+                    controller.connect(start.node(), start.index(), input.node(), input.index());
+                } else {
+                    controller.moveConnection(original, input.node(), input.index());
+                }
+            } else if (original != null && getVisibleRect().contains(point) && findNode(point) == null
+                    && findPort(point, true) == null) {
+                controller.disconnect(original.target(), original.inputIndex());
             }
         }
         repaint();
@@ -235,6 +260,7 @@ final class GraphCanvas extends JPanel {
     private void clearGesture() {
         wireStart = null;
         wireEnd = null;
+        liftedWire = null;
         draggedNode = null;
         dragOffset = null;
     }

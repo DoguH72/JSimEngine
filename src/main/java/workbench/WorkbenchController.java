@@ -154,7 +154,53 @@ final class WorkbenchController {
 
     void disconnect(GraphNode target, int inputIndex) {
         if (canEdit() && model.disconnect(target, inputIndex)) {
-            status = "Disconnected " + target.kind + " input.";
+            updateGraph("Disconnected " + target.kind + " input.");
+        }
+    }
+
+    void moveConnection(WorkbenchModel.Connection wire, GraphNode target, int inputIndex) {
+        if (canEdit()) {
+            try {
+                if (model.moveConnection(wire, target, inputIndex)) {
+                    updateGraph("Moved wire to " + target.kind + " " + target.inputs.get(inputIndex).getName() + ".");
+                }
+            } catch (IllegalArgumentException invalid) {
+                status = invalid.getMessage();
+                render();
+            }
+        }
+    }
+
+    void clearSamples() {
+        if (canEdit() && activeScope != null) {
+            model.clearSamples(activeScope);
+            updateGraph("Scope samples cleared.");
+        }
+    }
+
+    void changeSine(String amplitude, String frequencyHz) {
+        if (canEdit() && selected != null) {
+            try {
+                model.changeSine(selected, Double.parseDouble(amplitude.trim()), Double.parseDouble(frequencyHz.trim()));
+                status = "Sine settings updated for the next tick.";
+            } catch (IllegalArgumentException invalid) {
+                status = "Enter a finite amplitude and a finite, nonnegative frequency.";
+            }
+            render();
+        }
+    }
+
+    void changeSquare(String frequencyHz, String highValue, String lowValue) {
+        if (canEdit() && selected != null) {
+            try {
+                model.changeSquare(selected, Double.parseDouble(frequencyHz.trim()),
+                        Double.parseDouble(highValue.trim()), Double.parseDouble(lowValue.trim()));
+                status = "Square wave settings updated for the next tick.";
+            } catch (NumberFormatException invalid) {
+                status = "Enter numbers for the frequency and signal levels.";
+            } catch (IllegalArgumentException invalid) {
+                status = invalid.getMessage();
+            }
             render();
         }
     }
@@ -255,6 +301,6 @@ final class WorkbenchController {
 
     private void render() {
         view.showState(model.nodes(), model.connections(), selected, activeScope,
-                snapshot, canEdit(), playing, status);
+                snapshot, model.stepSizeSeconds(), canEdit(), playing, status);
     }
 }

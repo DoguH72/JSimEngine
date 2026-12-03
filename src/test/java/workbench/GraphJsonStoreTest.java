@@ -95,6 +95,27 @@ class GraphJsonStoreTest {
     }
 
     @Test
+    void savesEditedWaveformSettingsAndTheMovedWireEndpoint() throws IOException {
+        WorkbenchModel model = new WorkbenchModel();
+        model.loadExample();
+        GraphNode sine = model.nodes().get(0);
+        GraphNode destination = model.addBlock(GraphNode.Kind.SCOPE, 495, 220);
+        GraphNode square = model.addBlock(GraphNode.Kind.SQUARE, 45, 220);
+        model.changeSine(sine, 1.5, 12.5);
+        model.changeSquare(square, 10.0, 2.0, -0.5);
+        model.moveConnection(model.connections().get(1), destination, 0);
+
+        Path file = directory.resolve("edited.json");
+        GraphJsonStore.save(file, model);
+        WorkbenchModel reopened = GraphJsonStore.load(file);
+        assertEquals(1.5, reopened.blockById(sine.block.getId()).settings().get("amplitude"), TOLERANCE);
+        assertEquals(12.5, reopened.blockById(sine.block.getId()).settings().get("frequencyHz"), TOLERANCE);
+        assertEquals(Map.of("frequencyHz", 10.0, "highValue", 2.0, "lowValue", -0.5),
+                reopened.blockById(square.block.getId()).settings());
+        assertEquals(destination.block.getId(), reopened.connections().get(1).target().block.getId());
+    }
+
+    @Test
     void rejectsUnsupportedVersionsAndMalformedJson() throws IOException {
         Path file = directory.resolve("invalid.json");
         Files.writeString(file, """

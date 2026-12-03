@@ -1,7 +1,9 @@
 package workbench;
 
+import engine.Spectrum;
 import org.junit.jupiter.api.Test;
 
+import java.util.Comparator;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -78,6 +80,77 @@ class WorkbenchModelTest {
     }
 
     @Test
+    void movingAnInputEndKeepsBothBlocksAndRedirectsTheNextSample() {
+        WorkbenchModel model = new WorkbenchModel();
+        GraphNode source = model.addBlock(GraphNode.Kind.CONSTANT, 0, 0);
+        GraphNode first = model.addBlock(GraphNode.Kind.SCOPE, 200, 0);
+        GraphNode second = model.addBlock(GraphNode.Kind.SCOPE, 200, 120);
+        model.connect(source, 0, first, 0);
+        model.step();
+
+        assertTrue(model.moveConnection(model.connections().get(0), second, 0));
+        WorkbenchModel.Snapshot afterMove = model.step();
+        assertEquals(List.of(source, first, second), model.nodes());
+        assertEquals(1, model.connections().size());
+        assertSample(afterMove.samplesFor(first).get(1), 0.01, 0.0);
+        assertSample(afterMove.samplesFor(second).get(1), 0.01, 1.0);
+    }
+
+    @Test
+    void aRejectedWireMoveKeepsBothOriginalConnections() {
+        WorkbenchModel model = new WorkbenchModel();
+        GraphNode first = model.addBlock(GraphNode.Kind.GAIN, 0, 0);
+        GraphNode second = model.addBlock(GraphNode.Kind.GAIN, 200, 0);
+        GraphNode scope = model.addBlock(GraphNode.Kind.SCOPE, 400, 0);
+        model.connect(first, 0, second, 0);
+        model.connect(second, 0, scope, 0);
+        List<WorkbenchModel.Connection> originals = model.connections();
+
+        assertThrows(IllegalArgumentException.class, () -> model.moveConnection(originals.get(0), scope, 0));
+        assertThrows(IllegalArgumentException.class, () -> model.moveConnection(originals.get(1), first, 0));
+        assertEquals(originals, model.connections());
+        assertEquals(1L, model.step().tick());
+    }
+
+    @Test
+    void scopeSpectrumFollowsTheSineAfterAnEditAndFreshCapture() {
+        WorkbenchModel model = new WorkbenchModel();
+        GraphNode scope = model.loadExample();
+        GraphNode sine = model.nodes().get(0);
+        for (int tick = 0; tick < 128; tick++) {
+            model.step();
+        }
+
+        assertPeak(model, scope, 25.0, 2.0);
+        model.changeSine(sine, 1.5, 12.5);
+        model.clearSamples(scope);
+        assertTrue(model.snapshot().samplesFor(scope).isEmpty());
+        assertEquals(128L, model.snapshot().tick());
+        for (int tick = 0; tick < 128; tick++) {
+            model.step();
+        }
+        assertPeak(model, scope, 12.5, 3.0);
+    }
+
+    @Test
+    void squareEditsChangeItsPeriodAndLevelsWithoutResettingTheClock() {
+        WorkbenchModel model = new WorkbenchModel();
+        GraphNode square = model.addBlock(GraphNode.Kind.SQUARE, 0, 0);
+        GraphNode scope = model.addBlock(GraphNode.Kind.SCOPE, 200, 0);
+        model.connect(square, 0, scope, 0);
+        model.step();
+        model.step();
+
+        model.changeSquare(square, 10.0, 2.0, -0.5);
+        assertThrows(IllegalArgumentException.class, () -> model.changeSquare(square, 8.0, -2.0, 2.0));
+        for (int tick = 2; tick <= 5; tick++) {
+            double expected = tick < 5 ? 2.0 : -0.5;
+            assertSample(model.step().samplesFor(scope).get(tick), tick * 0.01, expected);
+        }
+        assertSample(model.snapshot().samplesFor(scope).get(1), 0.01, 1.0);
+    }
+
+    @Test
     void disconnectingOrRemovingABlockClearsTheFormerTargetsInput() {
         WorkbenchModel model = new WorkbenchModel();
         GraphNode scope = model.loadExample();
@@ -98,5 +171,14 @@ class WorkbenchModelTest {
     private static void assertSample(WorkbenchModel.Sample sample, double time, double value) {
         assertEquals(time, sample.timeSeconds(), TOLERANCE);
         assertEquals(value, sample.value(), TOLERANCE);
+    }
+
+    private static void assertPeak(WorkbenchModel model, GraphNode scope, double frequency, double amplitude) {
+        double[] samples = model.snapshot().samplesFor(scope).stream()
+                .mapToDouble(WorkbenchModel.Sample::value).toArray();
+        Spectrum.Bin peak = Spectrum.analyze(samples, 1.0 / model.stepSizeSeconds()).stream()
+                .max(Comparator.comparingDouble(Spectrum.Bin::amplitude)).orElseThrow();
+        assertEquals(frequency, peak.frequencyHz(), TOLERANCE);
+        assertEquals(amplitude, peak.amplitude(), TOLERANCE);
     }
 }

@@ -1,8 +1,7 @@
 package workbench;
 
-import engine.GainBlock;
-
 import javax.swing.BorderFactory;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
@@ -11,6 +10,7 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
+import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.filechooser.FileNameExtensionFilter;
@@ -22,20 +22,29 @@ import java.awt.Font;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
+import java.util.Map;
 
 import static workbench.WorkbenchColors.*;
 
 final class WorkbenchPanel extends JPanel {
     private final GraphCanvas canvas;
     private final ScopePanel scopePlot = new ScopePanel();
+    private final SpectrumPanel spectrumPlot = new SpectrumPanel();
     private final JList<GraphNode.Kind> palette = new JList<>(GraphNode.Kind.values());
     private final JLabel clock = new JLabel();
     private final JLabel status = new JLabel();
     private final JLabel selection = new JLabel("Select a block");
     private final JLabel signals = new JLabel();
     private final JTextField gain = new JTextField(6);
+    private final JTextField amplitude = new JTextField(6);
+    private final JTextField frequency = new JTextField(6);
+    private final JTextField highLevel = new JTextField(6);
+    private final JTextField lowLevel = new JTextField(6);
     private final JPanel gainEditor = new JPanel(new BorderLayout(6, 6));
+    private final JPanel waveformEditor = new JPanel();
+    private final JPanel amplitudeRow = fieldRow("Amplitude", amplitude);
+    private final JPanel highLevelRow = fieldRow("High level", highLevel);
+    private final JPanel lowLevelRow = fieldRow("Low level", lowLevel);
     private final JButton addBlock;
     private final JButton removeBlock;
     private final JButton newGraph;
@@ -46,8 +55,10 @@ final class WorkbenchPanel extends JPanel {
     private final JButton run;
     private final JButton pause;
     private final JButton applyGain;
+    private final JButton applyWaveform;
+    private final JButton clearSamples;
     private GraphNode inspectorNode;
-    private Double inspectorGain;
+    private Map<String, Double> inspectorSettings = Map.of();
     private JFileChooser fileChooser;
 
     WorkbenchPanel(WorkbenchController controller) {
@@ -65,7 +76,19 @@ final class WorkbenchPanel extends JPanel {
         run = button("Run", controller::run, false);
         pause = button("Pause", controller::pause, false);
         applyGain = button("Apply", () -> controller.changeGain(gain.getText()), false);
+        Runnable applyWaveformSettings = () -> {
+            if (inspectorNode != null && inspectorNode.kind == GraphNode.Kind.SQUARE) {
+                controller.changeSquare(frequency.getText(), highLevel.getText(), lowLevel.getText());
+            } else {
+                controller.changeSine(amplitude.getText(), frequency.getText());
+            }
+        };
+        applyWaveform = button("Apply sine settings", applyWaveformSettings, false);
+        clearSamples = button("Clear samples", controller::clearSamples, false);
         gain.addActionListener(event -> controller.changeGain(gain.getText()));
+        for (JTextField field : List.of(amplitude, frequency, highLevel, lowLevel)) {
+            field.addActionListener(event -> applyWaveformSettings.run());
+        }
 
         add(toolbar(), BorderLayout.NORTH);
         add(sidebar(), BorderLayout.WEST);
@@ -133,7 +156,21 @@ final class WorkbenchPanel extends JPanel {
         gainEditor.add(gainLabel, BorderLayout.NORTH);
         gainEditor.add(gain, BorderLayout.CENTER);
         gainEditor.add(applyGain, BorderLayout.EAST);
-        inspector.add(gainEditor, BorderLayout.CENTER);
+        waveformEditor.setOpaque(false);
+        waveformEditor.setLayout(new BoxLayout(waveformEditor, BoxLayout.Y_AXIS));
+        waveformEditor.add(fieldRow("Frequency (Hz)", frequency));
+        waveformEditor.add(amplitudeRow);
+        waveformEditor.add(highLevelRow);
+        waveformEditor.add(lowLevelRow);
+        JPanel applyRow = new JPanel(new BorderLayout());
+        applyRow.setOpaque(false);
+        applyRow.add(applyWaveform);
+        waveformEditor.add(applyRow);
+        JPanel settingsEditors = new JPanel(new BorderLayout());
+        settingsEditors.setOpaque(false);
+        settingsEditors.add(gainEditor, BorderLayout.NORTH);
+        settingsEditors.add(waveformEditor, BorderLayout.CENTER);
+        inspector.add(settingsEditors, BorderLayout.CENTER);
         inspector.add(removeBlock, BorderLayout.SOUTH);
         JPanel inspectorHolder = new JPanel(new BorderLayout());
         inspectorHolder.setOpaque(false);
@@ -151,7 +188,7 @@ final class WorkbenchPanel extends JPanel {
         graphHeader.setOpaque(false);
         graphHeader.setBorder(BorderFactory.createEmptyBorder(10, 14, 9, 14));
         graphHeader.add(heading("Signal graph", 16f), BorderLayout.NORTH);
-        JLabel hint = new JLabel("Drag blocks to move them. Drag an output to an input. Right-click an input to disconnect.");
+        JLabel hint = new JLabel("Wire output to input. Drag a connected input to move its wire, or drop it on empty space to unplug.");
         hint.setForeground(MUTED);
         graphHeader.add(hint, BorderLayout.CENTER);
         graph.add(graphHeader, BorderLayout.NORTH);
@@ -163,7 +200,18 @@ final class WorkbenchPanel extends JPanel {
         graph.setMinimumSize(new Dimension(440, 220));
 
         scopePlot.setBorder(BorderFactory.createLineBorder(BORDER));
-        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, graph, scopePlot);
+        spectrumPlot.setBorder(BorderFactory.createLineBorder(BORDER));
+        JTabbedPane traces = new JTabbedPane();
+        traces.addTab("Waveform", scopePlot);
+        traces.addTab("Spectrum", spectrumPlot);
+        JPanel scopeArea = new JPanel(new BorderLayout());
+        scopeArea.setBackground(BACKGROUND);
+        scopeArea.add(traces, BorderLayout.CENTER);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 4));
+        actions.setOpaque(false);
+        actions.add(clearSamples);
+        scopeArea.add(actions, BorderLayout.SOUTH);
+        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, graph, scopeArea);
         split.setResizeWeight(0.52);
         split.setDividerSize(9);
         split.setBorder(BorderFactory.createEmptyBorder());
@@ -172,10 +220,12 @@ final class WorkbenchPanel extends JPanel {
     }
 
     void showState(List<GraphNode> nodes, List<WorkbenchModel.Connection> connections,
-                   GraphNode selected, GraphNode activeScope, WorkbenchModel.Snapshot snapshot,
+                   GraphNode selected, GraphNode activeScope, WorkbenchModel.Snapshot snapshot, double stepSizeSeconds,
                    boolean editable, boolean playing, String message) {
         canvas.showGraph(nodes, connections, selected, editable);
-        scopePlot.showTrace(activeScope, snapshot.samplesFor(activeScope));
+        List<WorkbenchModel.Sample> samples = snapshot.samplesFor(activeScope);
+        scopePlot.showTrace(activeScope, samples);
+        spectrumPlot.showTrace(activeScope, samples, stepSizeSeconds);
         clock.setText(String.format(Locale.ROOT, "Tick %d  ·  Next t %.4g s",
                 snapshot.tick(), snapshot.nextTimeSeconds()));
         status.setText(message);
@@ -189,6 +239,7 @@ final class WorkbenchPanel extends JPanel {
         palette.setEnabled(editable);
         addBlock.setEnabled(editable);
         removeBlock.setEnabled(editable && selected != null);
+        clearSamples.setEnabled(editable && !samples.isEmpty());
         showInspector(selected, editable, snapshot.portValues());
     }
 
@@ -212,19 +263,49 @@ final class WorkbenchPanel extends JPanel {
     }
 
     private void showInspector(GraphNode selected, boolean editable,
-                               java.util.Map<GraphNode, WorkbenchModel.PortValues> portValues) {
+                               Map<GraphNode, WorkbenchModel.PortValues> portValues) {
         selection.setText(selected == null ? "Select a block" : selected.kind + " · " + selected.block.getId());
         signals.setText(selected == null ? "" : formatSignals(selected, portValues.get(selected)));
-        Double currentGain = selected != null && selected.block instanceof GainBlock block
-                ? block.getGainFactor() : null;
-        if (selected != inspectorNode || !Objects.equals(inspectorGain, currentGain)) {
-            gain.setText(currentGain == null ? "" : currentGain.toString());
+        Map<String, Double> settings = selected == null ? Map.of() : selected.settings();
+        boolean isGain = selected != null && selected.kind == GraphNode.Kind.GAIN;
+        boolean isSine = selected != null && selected.kind == GraphNode.Kind.SINE;
+        boolean isSquare = selected != null && selected.kind == GraphNode.Kind.SQUARE;
+        boolean isWaveform = isSine || isSquare;
+        if (selected != inspectorNode || !settings.equals(inspectorSettings)) {
+            gain.setText(isGain ? settings.get("factor").toString() : "");
+            amplitude.setText(isSine ? settings.get("amplitude").toString() : "");
+            frequency.setText(isWaveform ? settings.get("frequencyHz").toString() : "");
+            highLevel.setText(isSquare ? settings.get("highValue").toString() : "");
+            lowLevel.setText(isSquare ? settings.get("lowValue").toString() : "");
             inspectorNode = selected;
-            inspectorGain = currentGain;
+            inspectorSettings = settings;
         }
-        gainEditor.setVisible(currentGain != null);
+        gainEditor.setVisible(isGain);
+        waveformEditor.setVisible(isWaveform);
+        amplitudeRow.setVisible(isSine);
+        highLevelRow.setVisible(isSquare);
+        lowLevelRow.setVisible(isSquare);
+        applyWaveform.setText(isSquare ? "Apply square settings" : "Apply sine settings");
         gain.setEnabled(editable);
         applyGain.setEnabled(editable);
+        amplitude.setEnabled(editable);
+        frequency.setEnabled(editable);
+        highLevel.setEnabled(editable);
+        lowLevel.setEnabled(editable);
+        applyWaveform.setEnabled(editable);
+    }
+
+    private static JPanel fieldRow(String text, JTextField input) {
+        JPanel row = new JPanel(new BorderLayout(6, 0));
+        row.setOpaque(false);
+        row.setBorder(BorderFactory.createEmptyBorder(0, 0, 6, 0));
+        JLabel label = new JLabel(text);
+        label.setLabelFor(input);
+        int labelWidth = label.getFontMetrics(label.getFont()).stringWidth("Frequency (Hz)");
+        label.setPreferredSize(new Dimension(labelWidth, label.getPreferredSize().height));
+        row.add(label, BorderLayout.WEST);
+        row.add(input, BorderLayout.CENTER);
+        return row;
     }
 
     private static String formatSignals(GraphNode node, WorkbenchModel.PortValues values) {

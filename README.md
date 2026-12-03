@@ -2,7 +2,7 @@
 
 JSimEngine is a Simulink-inspired Java app for building and running discrete-time
 signal models. Connect blocks on a Swing canvas, inspect their port values, and
-watch the resulting waveform on a Scope.
+compare the waveform and frequency spectrum on a Scope.
 
 ## Run JSimEngine
 
@@ -40,8 +40,25 @@ changes the amplitude.
 
 To build your own graph, choose **New graph**, add blocks from the palette, and
 drag them into place. Drag a blue output port to a teal input port to connect
-them. Right-click a connected input to remove its wire. Select a block to see
-its latest port values, or select a Scope to see its waveform.
+them. To move a wire, pick it up by its connected input and drop it on a free
+input. Drop it on empty canvas or right-click the input to disconnect it.
+Select a block to see its latest port values, or select a Scope to see its
+waveform.
+
+## View a signal's spectrum
+
+While paused, select a Sine Wave or Square Wave block to edit its frequency.
+You can change a sine wave's amplitude or a square wave's high and low levels.
+The square wave spends half of each cycle at each level.
+
+Select a connected Scope and open the **Spectrum** tab. **Run** collects
+samples for the FFT. The example's `25 Hz` sine and gain of `2` produce a
+peak at `25 Hz` with amplitude `2`.
+
+The spectrum uses the latest power-of-two window of up to 512 Scope samples.
+The tab shows the sample rate and the spacing between frequency bins. A tone
+between bins can spread across neighboring bins. Use **Clear samples** while
+paused to start a fresh measurement after an edit.
 
 ## Blocks
 
@@ -103,7 +120,6 @@ the canvas and the Scope.
 
 ## Planned experiments
 
-- A frequency spectrum for Scope samples using an FFT.
 - A first-order transfer function block for models expressed as `H(s)`.
 - An analog-to-digital conversion demo for sampling and quantization.
 - A one-variable Kalman filter for estimating a signal from noisy measurements.
