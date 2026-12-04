@@ -96,7 +96,6 @@ final class GraphCanvas extends JPanel {
         revalidate();
 
         if (viewport != null) {
-            // Update scrollbar visibility and the view size before restoring the center.
             if (viewport.getParent() instanceof JScrollPane scrollPane) {
                 scrollPane.doLayout();
             }

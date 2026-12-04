@@ -40,7 +40,6 @@ public class EnginePhase1Test {
         AdderBlock adder = new AdderBlock("add1");
         GainBlock gain = new GainBlock("g1", 3.0);
 
-        // Register consumers first to exercise dependency ordering.
         graph.addBlock(gain);
         graph.addBlock(adder);
         graph.addBlock(constA);

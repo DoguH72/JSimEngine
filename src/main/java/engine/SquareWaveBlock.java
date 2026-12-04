@@ -5,13 +5,11 @@ public final class SquareWaveBlock extends WaveformBlock {
     private double highValue;
     private double lowValue;
 
-    /** Generates a 50% duty-cycle wave, starting with the high half of the period. */
     public SquareWaveBlock(String id, double frequencyHz, double highValue, double lowValue) {
         super(id, "Square Wave");
         setParameters(frequencyHz, highValue, lowValue);
     }
 
-    /** Updates the parameters between simulation ticks. */
     public void setParameters(double frequencyHz, double highValue, double lowValue) {
         if (!Double.isFinite(frequencyHz) || frequencyHz <= 0.0) {
             throw new IllegalArgumentException("Square wave frequency must be positive and finite.");

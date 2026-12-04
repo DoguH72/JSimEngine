@@ -24,7 +24,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** Reads and writes the workbench's versioned graph configuration. */
 final class GraphJsonStore {
     private static final int VERSION = 1;
     private static final Gson JSON = new GsonBuilder()

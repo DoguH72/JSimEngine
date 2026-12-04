@@ -19,7 +19,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Owns the editable graph and the samples from completed simulation ticks. */
 final class WorkbenchModel {
     private static final int SCOPE_CAPACITY = 512;
 
@@ -139,7 +138,6 @@ final class WorkbenchModel {
         if (wire.target() == target && wire.inputIndex() == inputIndex) {
             return false;
         }
-        // Validate the replacement before removing the original. Both wires share a source.
         connect(wire.source(), wire.outputIndex(), target, inputIndex);
         disconnect(wire.target(), wire.inputIndex());
         return true;
