@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -199,6 +200,61 @@ class WorkbenchModelTest {
             assertSample(snapshot.samplesFor(transferScope).get(tick), tick * 0.01, expected[tick]);
             assertSample(snapshot.samplesFor(wiredScope).get(tick), tick * 0.01, expected[tick]);
         }
+    }
+
+    @Test
+    void adcExampleShowsAliasingAndRetainsItsLayoutAtTheNewRate() throws IOException {
+        WorkbenchModel model = GraphJsonStore.loadExample("sampling-and-quantization.json");
+        GraphNode source = model.blockById("test-sine");
+        GraphNode quantizer = model.blockById("adc");
+        model.moveBlock(source, 60, 130);
+        for (int tick = 0; tick < 128; tick++) {
+            model.step();
+        }
+        assertPeak(model, model.blockById("unquantized"), 25.0, 1.0);
+        List<WorkbenchModel.Sample> quantized = model.snapshot().samplesFor(model.blockById("quantized"));
+        assertSample(quantized.get(0), 0.00, 1.0 / 3);
+        assertSample(quantized.get(1), 0.01, -1.0);
+        assertSample(quantized.get(2), 0.02, -1.0 / 3);
+        assertSample(quantized.get(3), 0.03, 1.0);
+        assertSame(model, model.restartAtSampleRate(100.0));
+        assertThrows(IllegalArgumentException.class, () -> model.restartAtSampleRate(0.0));
+        assertThrows(IllegalArgumentException.class, () -> model.restartAtSampleRate(Double.MIN_VALUE));
+        assertEquals(128L, model.snapshot().tick());
+
+        model.changeQuantizer(quantizer, 8, -1.0, 1.0);
+        WorkbenchModel restarted = model.restartAtSampleRate(200.0);
+        GraphNode scope = restarted.blockById("unquantized");
+        assertEquals(0L, restarted.snapshot().tick());
+        assertTrue(restarted.snapshot().samplesFor(scope).isEmpty());
+        assertTrue(restarted.snapshot().samplesFor(restarted.blockById("quantized")).isEmpty());
+        assertEquals(0.005, restarted.stepSizeSeconds(), TOLERANCE);
+        assertEquals(60, restarted.blockById("test-sine").x());
+        assertEquals(130, restarted.blockById("test-sine").y());
+        assertEquals(quantizer.settings(), restarted.blockById("adc").settings());
+        assertEquals(3, restarted.connections().size());
+        for (int tick = 0; tick < 128; tick++) {
+            restarted.step();
+        }
+        assertPeak(restarted, scope, 75.0, 1.0);
+    }
+
+    @Test
+    void changingSampleRateRestoresTheConfiguredIntegratorState() {
+        WorkbenchModel model = new WorkbenchModel();
+        GraphNode source = model.addBlock(GraphNode.Kind.CONSTANT, 0, 0);
+        GraphNode integral = model.addBlock(GraphNode.Kind.INTEGRATOR, "integral", 200, 0,
+                java.util.Map.of("initialValue", 3.0));
+        GraphNode scope = model.addBlock(GraphNode.Kind.SCOPE, 400, 0);
+        model.connect(source, 0, integral, 0);
+        model.connect(integral, 0, scope, 0);
+        model.step();
+        assertSample(model.step().samplesFor(scope).get(1), 0.01, 3.01);
+
+        WorkbenchModel restarted = model.restartAtSampleRate(200.0);
+        GraphNode restartedScope = restarted.blockById(scope.block.getId());
+        assertSample(restarted.step().samplesFor(restartedScope).get(0), 0.0, 3.0);
+        assertSample(restarted.step().samplesFor(restartedScope).get(1), 0.005, 3.005);
     }
 
     @Test

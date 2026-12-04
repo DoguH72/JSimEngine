@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "stepSizeSeconds": 0.01,
+  "blocks": [
+    { "id": "test-sine", "type": "sine", "x": 45, "y": 120, "settings": { "amplitude": 1.0, "frequencyHz": 75.0, "phaseRadians": 0.39269908169872414 } },
+    { "id": "unquantized", "type": "scope", "x": 525, "y": 45, "settings": {} },
+    { "id": "adc", "type": "quantizer", "x": 285, "y": 200, "settings": { "bitDepth": 2, "minValue": -1.0, "maxValue": 1.0 } },
+    { "id": "quantized", "type": "scope", "x": 525, "y": 200, "settings": {} }
+  ],
+  "wires": [
+    { "from": { "blockId": "test-sine", "port": "out" }, "to": { "blockId": "unquantized", "port": "in" } },
+    { "from": { "blockId": "test-sine", "port": "out" }, "to": { "blockId": "adc", "port": "in" } },
+    { "from": { "blockId": "adc", "port": "out" }, "to": { "blockId": "quantized", "port": "in" } }
+  ]
+}

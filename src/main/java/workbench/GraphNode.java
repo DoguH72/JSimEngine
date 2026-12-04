@@ -10,6 +10,7 @@ import engine.InputPort;
 import engine.IntegratorBlock;
 import engine.MultiplierBlock;
 import engine.OutputPort;
+import engine.QuantizerBlock;
 import engine.ScopeBlock;
 import engine.SineWaveBlock;
 import engine.SquareWaveBlock;
@@ -30,6 +31,7 @@ final class GraphNode {
         ADDER("Adder", Map.of()),
         MULTIPLIER("Multiplier", Map.of()),
         GAIN("Gain", Map.of("factor", 2.0)),
+        QUANTIZER("Quantizer", Map.of("bitDepth", 8.0, "minValue", -1.0, "maxValue", 1.0)),
         DELAY("Delay", Map.of("initialValue", 0.0)),
         INTEGRATOR("Integrator", Map.of("initialValue", 0.0)),
         TRANSFER_FUNCTION("Transfer Function", Map.of("gain", 1.0, "timeConstantSeconds", 0.02)),
@@ -123,6 +125,15 @@ final class GraphNode {
                 GainBlock block = new GainBlock(id, settings.get("factor"));
                 yield new GraphNode(kind, block, List.of(block.getInput()), List.of(block.getOutput()), x, y, settings);
             }
+            case QUANTIZER -> {
+                double bitDepth = settings.get("bitDepth");
+                if (bitDepth != (int) bitDepth) {
+                    throw new IllegalArgumentException("Bit depth must be a whole number from 1 through 16.");
+                }
+                QuantizerBlock block =
+                        new QuantizerBlock(id, (int) bitDepth, settings.get("minValue"), settings.get("maxValue"));
+                yield new GraphNode(kind, block, List.of(block.getInput()), List.of(block.getOutput()), x, y, settings);
+            }
             case DELAY -> {
                 DelayBlock<Double> block = new DelayBlock<>(id, settings.get("initialValue"));
                 yield new GraphNode(kind, block, List.of(block.getInput()), List.of(block.getOutput()), x, y, settings);
@@ -146,6 +157,10 @@ final class GraphNode {
     Map<String, Double> settings() {
         if (block instanceof GainBlock gain) {
             return Map.of("factor", gain.getGainFactor());
+        }
+        if (block instanceof QuantizerBlock quantizer) {
+            return Map.of("bitDepth", (double) quantizer.getBitDepth(),
+                    "minValue", quantizer.getMinValue(), "maxValue", quantizer.getMaxValue());
         }
         if (block instanceof SineWaveBlock sine) {
             return Map.of("amplitude", sine.getAmplitude(), "frequencyHz", sine.getFrequencyHz(),
@@ -199,6 +214,7 @@ final class GraphNode {
             case ADDER -> "+";
             case MULTIPLIER -> "×";
             case GAIN -> "×" + ((GainBlock) block).getGainFactor();
+            case QUANTIZER -> ((QuantizerBlock) block).getBitDepth() + "-bit";
             case DELAY -> "1 tick";
             case INTEGRATOR -> "Forward Euler";
             case TRANSFER_FUNCTION -> "τ = " + ((TransferFunctionBlock) block).getTimeConstantSeconds() + " s";

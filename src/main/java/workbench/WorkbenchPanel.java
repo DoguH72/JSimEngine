@@ -40,6 +40,8 @@ final class WorkbenchPanel extends JPanel {
     private final JLabel status = new JLabel();
     private final JLabel selection = new JLabel("Select a block");
     private final JLabel signals = new JLabel();
+    private final JTextField sampleRate = new JTextField(7);
+    private final JLabel stepInterval = new JLabel();
     private final JTextField gain = new JTextField(6);
     private final JTextField amplitude = new JTextField(6);
     private final JTextField frequency = new JTextField(6);
@@ -48,6 +50,11 @@ final class WorkbenchPanel extends JPanel {
     private final JTextField startTime = new JTextField(6);
     private final JTextField dcGain = new JTextField(6);
     private final JTextField timeConstant = new JTextField(6);
+    private final JTextField bitDepth = new JTextField(6);
+    private final JTextField minimum = new JTextField(6);
+    private final JTextField maximum = new JTextField(6);
+    private final List<JTextField> parameterFields = List.of(amplitude, frequency, highLevel, lowLevel, startTime,
+            dcGain, timeConstant, bitDepth, minimum, maximum);
     private final JPanel gainEditor = new JPanel(new BorderLayout(6, 6));
     private final JPanel parameterEditor = new JPanel();
     private final JPanel frequencyRow = fieldRow("Frequency (Hz)", frequency);
@@ -57,6 +64,9 @@ final class WorkbenchPanel extends JPanel {
     private final JPanel startTimeRow = fieldRow("Start time (s)", startTime);
     private final JPanel dcGainRow = fieldRow("DC gain", dcGain);
     private final JPanel timeConstantRow = fieldRow("Time constant (s)", timeConstant);
+    private final JPanel bitDepthRow = fieldRow("Bit depth", bitDepth);
+    private final JPanel minimumRow = fieldRow("Minimum", minimum);
+    private final JPanel maximumRow = fieldRow("Maximum", maximum);
     private final JButton addBlock;
     private final JButton removeBlock;
     private final JButton newGraph;
@@ -69,6 +79,7 @@ final class WorkbenchPanel extends JPanel {
     private final JButton applyGain;
     private final JButton applyParameters;
     private final JButton clearSamples;
+    private final JButton applySampleRate;
     private GraphNode inspectorNode;
     private Map<String, Double> inspectorSettings = Map.of();
     private JFileChooser fileChooser;
@@ -89,6 +100,9 @@ final class WorkbenchPanel extends JPanel {
         JMenuItem rcExample = new JMenuItem("RC step response");
         rcExample.addActionListener(event -> controller.loadRcExample());
         examples.add(rcExample);
+        JMenuItem adcExample = new JMenuItem("Sampling and quantization");
+        adcExample.addActionListener(event -> controller.loadAdcExample());
+        examples.add(adcExample);
         loadExample.setComponentPopupMenu(examples);
         openJson = button("Open JSON", controller::openJson, false);
         saveJson = button("Save JSON", controller::saveJson, false);
@@ -106,21 +120,43 @@ final class WorkbenchPanel extends JPanel {
                 case STEP -> controller.changeStep(amplitude.getText(), startTime.getText());
                 case IMPULSE -> controller.changeImpulse(amplitude.getText());
                 case TRANSFER_FUNCTION -> controller.changeTransferFunction(dcGain.getText(), timeConstant.getText());
+                case QUANTIZER -> controller.changeQuantizer(bitDepth.getText(), minimum.getText(), maximum.getText());
                 default -> { }
             }
         };
         applyParameters = button("Apply settings", applyBlockParameters, false);
         clearSamples = button("Clear samples", controller::clearSamples, false);
+        applySampleRate = button("Apply rate", () -> controller.changeSampleRate(sampleRate.getText()), false);
+        applySampleRate.setToolTipText("Apply the sample rate and restart from tick zero");
+        sampleRate.addActionListener(event -> controller.changeSampleRate(sampleRate.getText()));
         gain.addActionListener(event -> controller.changeGain(gain.getText()));
-        for (JTextField field : List.of(amplitude, frequency, highLevel, lowLevel, startTime, dcGain, timeConstant)) {
+        for (JTextField field : parameterFields) {
             field.addActionListener(event -> applyBlockParameters.run());
         }
 
         add(toolbar(), BorderLayout.NORTH);
         add(sidebar(), BorderLayout.WEST);
         add(workspace(), BorderLayout.CENTER);
+        add(footer(), BorderLayout.SOUTH);
+    }
+
+    private JPanel footer() {
+        JPanel footer = new JPanel(new BorderLayout(8, 0));
+        footer.setOpaque(false);
         status.setForeground(MUTED);
-        add(status, BorderLayout.SOUTH);
+        footer.add(status, BorderLayout.CENTER);
+
+        JPanel rateControls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        rateControls.setOpaque(false);
+        JLabel sampleRateLabel = new JLabel("Sample rate (Hz)");
+        sampleRateLabel.setLabelFor(sampleRate);
+        stepInterval.setForeground(MUTED);
+        rateControls.add(sampleRateLabel);
+        rateControls.add(sampleRate);
+        rateControls.add(applySampleRate);
+        rateControls.add(stepInterval);
+        footer.add(rateControls, BorderLayout.EAST);
+        return footer;
     }
 
     private void showExampleMenu() {
@@ -189,7 +225,7 @@ final class WorkbenchPanel extends JPanel {
         parameterEditor.setOpaque(false);
         parameterEditor.setLayout(new BoxLayout(parameterEditor, BoxLayout.Y_AXIS));
         for (JPanel row : List.of(frequencyRow, amplitudeRow, highLevelRow, lowLevelRow,
-                startTimeRow, dcGainRow, timeConstantRow)) {
+                startTimeRow, dcGainRow, timeConstantRow, bitDepthRow, minimumRow, maximumRow)) {
             parameterEditor.add(row);
         }
         JPanel applyRow = new JPanel(new BorderLayout());
@@ -290,6 +326,8 @@ final class WorkbenchPanel extends JPanel {
         clock.setText(String.format(Locale.ROOT, "Tick %d  ·  Next t %.4g s",
                 snapshot.tick(), snapshot.nextTimeSeconds()));
         status.setText(message);
+        sampleRate.setEnabled(editable);
+        applySampleRate.setEnabled(editable);
         step.setEnabled(editable);
         run.setEnabled(editable);
         pause.setEnabled(playing);
@@ -302,6 +340,11 @@ final class WorkbenchPanel extends JPanel {
         removeBlock.setEnabled(editable && selected != null);
         clearSamples.setEnabled(editable && !samples.isEmpty());
         showInspector(selected, editable, snapshot.portValues());
+    }
+
+    void showSampleRate(double stepSizeSeconds) {
+        sampleRate.setText(Double.toString(1.0 / stepSizeSeconds));
+        stepInterval.setText(String.format(Locale.ROOT, "Δt %.4g s", stepSizeSeconds));
     }
 
     Path chooseJsonFile(boolean saving) {
@@ -336,6 +379,7 @@ final class WorkbenchPanel extends JPanel {
         boolean isStep = kind == GraphNode.Kind.STEP;
         boolean isImpulse = kind == GraphNode.Kind.IMPULSE;
         boolean isTransfer = kind == GraphNode.Kind.TRANSFER_FUNCTION;
+        boolean isQuantizer = kind == GraphNode.Kind.QUANTIZER;
         if (selected != inspectorNode || !settings.equals(inspectorSettings)) {
             gain.setText(Objects.toString(settings.get("factor"), ""));
             amplitude.setText(Objects.toString(settings.get("amplitude"), ""));
@@ -345,11 +389,14 @@ final class WorkbenchPanel extends JPanel {
             startTime.setText(Objects.toString(settings.get("startTimeSeconds"), ""));
             dcGain.setText(Objects.toString(settings.get("gain"), ""));
             timeConstant.setText(Objects.toString(settings.get("timeConstantSeconds"), ""));
+            bitDepth.setText(isQuantizer ? Integer.toString(settings.get("bitDepth").intValue()) : "");
+            minimum.setText(Objects.toString(settings.get("minValue"), ""));
+            maximum.setText(Objects.toString(settings.get("maxValue"), ""));
             inspectorNode = selected;
             inspectorSettings = settings;
         }
         gainEditor.setVisible(isGain);
-        parameterEditor.setVisible(isWaveform || isStep || isImpulse || isTransfer);
+        parameterEditor.setVisible(isWaveform || isStep || isImpulse || isTransfer || isQuantizer);
         frequencyRow.setVisible(isWaveform);
         amplitudeRow.setVisible(isSine || isStep || isImpulse);
         highLevelRow.setVisible(isSquare);
@@ -357,6 +404,9 @@ final class WorkbenchPanel extends JPanel {
         startTimeRow.setVisible(isStep);
         dcGainRow.setVisible(isTransfer);
         timeConstantRow.setVisible(isTransfer);
+        bitDepthRow.setVisible(isQuantizer);
+        minimumRow.setVisible(isQuantizer);
+        maximumRow.setVisible(isQuantizer);
         applyParameters.setText(kind == null ? "Apply settings" : switch (kind) {
             case SINE -> "Apply sine settings";
             case SQUARE -> "Apply square settings";
@@ -364,7 +414,7 @@ final class WorkbenchPanel extends JPanel {
         });
         gain.setEnabled(editable);
         applyGain.setEnabled(editable);
-        for (JTextField field : List.of(amplitude, frequency, highLevel, lowLevel, startTime, dcGain, timeConstant)) {
+        for (JTextField field : parameterFields) {
             field.setEnabled(editable);
         }
         applyParameters.setEnabled(editable);

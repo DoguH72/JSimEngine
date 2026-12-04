@@ -5,6 +5,7 @@ import engine.GainBlock;
 import engine.ImpulseBlock;
 import engine.InputPort;
 import engine.OutputPort;
+import engine.QuantizerBlock;
 import engine.ScopeBlock;
 import engine.SimulationClock;
 import engine.SineWaveBlock;
@@ -54,6 +55,27 @@ final class WorkbenchModel {
 
     double stepSizeSeconds() {
         return graph.getStepSizeSeconds();
+    }
+
+    WorkbenchModel restartAtSampleRate(double sampleRateHz) {
+        double newStepSize = 1.0 / sampleRateHz;
+        if (!Double.isFinite(sampleRateHz) || sampleRateHz <= 0.0 || !Double.isFinite(newStepSize)) {
+            throw new IllegalArgumentException("Enter a positive, finite sample rate with a finite step size.");
+        }
+        if (sampleRateHz == 1.0 / stepSizeSeconds() || newStepSize == stepSizeSeconds()) {
+            return this;
+        }
+
+        WorkbenchModel restarted = new WorkbenchModel(newStepSize);
+        for (GraphNode node : nodes.values()) {
+            restarted.addBlock(node.kind, node.block.getId(), node.x(), node.y(), node.settings());
+        }
+        for (Connection wire : connections) {
+            restarted.connect(restarted.blockById(wire.source().block.getId()), wire.outputIndex(),
+                    restarted.blockById(wire.target().block.getId()), wire.inputIndex());
+        }
+        restarted.nextBlockId = nextBlockId;
+        return restarted;
     }
 
     List<GraphNode> nodes() {
@@ -178,6 +200,14 @@ final class WorkbenchModel {
             throw new IllegalArgumentException("Enter a finite gain value.");
         }
         gain.setGainFactor(factor);
+    }
+
+    void changeQuantizer(GraphNode node, int bitDepth, double minValue, double maxValue) {
+        requireNode(node);
+        if (!(node.block instanceof QuantizerBlock quantizer)) {
+            throw new IllegalArgumentException("Select a quantizer to edit its settings.");
+        }
+        quantizer.setParameters(bitDepth, minValue, maxValue);
     }
 
     void changeSine(GraphNode node, double amplitude, double frequencyHz) {

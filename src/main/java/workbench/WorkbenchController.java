@@ -44,28 +44,32 @@ final class WorkbenchController {
 
     void newGraph() {
         if (canEdit()) {
-            model = new WorkbenchModel();
-            selected = null;
-            activeScope = null;
-            updateGraph("Choose blocks from the palette to start.");
+            showGraph(new WorkbenchModel(), "Choose blocks from the palette to start.");
         }
     }
 
     void loadSineExample() {
         if (canEdit()) {
-            model = new WorkbenchModel();
-            activeScope = model.loadExample();
-            selected = activeScope;
-            updateGraph("Example ready.");
+            WorkbenchModel example = new WorkbenchModel();
+            example.loadExample();
+            showGraph(example, "Example ready.");
         }
     }
 
     void loadRcExample() {
+        loadBundledExample("rc-step-response.json", "RC step response ready.");
+    }
+
+    void loadAdcExample() {
+        loadBundledExample("sampling-and-quantization.json", "Sampling and quantization example ready.");
+    }
+
+    private void loadBundledExample(String filename, String message) {
         if (!canEdit()) {
             return;
         }
         try {
-            showGraph(GraphJsonStore.loadExample("rc-step-response.json"), "RC step response ready.");
+            showGraph(GraphJsonStore.loadExample(filename), message);
         } catch (IOException failure) {
             view.showFileError("Could not load example", failure.getMessage());
         }
@@ -118,6 +122,7 @@ final class WorkbenchController {
                 .filter(node -> node.kind == GraphNode.Kind.SCOPE)
                 .findFirst().orElse(null);
         selected = activeScope;
+        view.showSampleRate(model.stepSizeSeconds());
         updateGraph(message);
     }
 
@@ -192,6 +197,32 @@ final class WorkbenchController {
         }
     }
 
+    void changeSampleRate(String value) {
+        if (!canEdit()) {
+            return;
+        }
+        try {
+            WorkbenchModel restarted = model.restartAtSampleRate(Double.parseDouble(value.trim()));
+            if (restarted == model) {
+                view.showSampleRate(model.stepSizeSeconds());
+                status = "Sample rate is already set.";
+                render();
+                return;
+            }
+            selected = selected == null ? null : restarted.blockById(selected.block.getId());
+            activeScope = activeScope == null ? null : restarted.blockById(activeScope.block.getId());
+            model = restarted;
+            view.showSampleRate(model.stepSizeSeconds());
+            updateGraph("Sample rate applied. Simulation restarted at tick zero.");
+        } catch (NumberFormatException invalid) {
+            status = "Enter a sample rate in Hz, such as 200.";
+            render();
+        } catch (IllegalArgumentException invalid) {
+            status = invalid.getMessage();
+            render();
+        }
+    }
+
     void changeSine(String amplitude, String frequencyHz) {
         if (canEdit() && selected != null) {
             try {
@@ -231,6 +262,11 @@ final class WorkbenchController {
     void changeTransferFunction(String gain, String timeConstantSeconds) {
         applyBlockSettings(node -> model.changeTransferFunction(node, Double.parseDouble(gain.trim()),
                 Double.parseDouble(timeConstantSeconds.trim())));
+    }
+
+    void changeQuantizer(String bitDepth, String minimum, String maximum) {
+        applyBlockSettings(node -> model.changeQuantizer(node, Integer.parseInt(bitDepth.trim()),
+                Double.parseDouble(minimum.trim()), Double.parseDouble(maximum.trim())));
     }
 
     private void applyBlockSettings(Consumer<GraphNode> edit) {
