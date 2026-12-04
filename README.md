@@ -83,6 +83,24 @@ New Quantizers default to 8 bits and accept 1 through 16 bits. They round to
 the nearest of `2^bits` equally spaced levels, including both endpoints.
 Midpoint ties round up. Values outside the range clip to the nearest endpoint.
 
+## Compare FIR and IIR filters
+
+Choose **Load example → FIR and IIR impulse responses**, then press **Step**
+four times. The upper Scope shows the two-sample moving average
+`0.5, 0.5, 0, 0`. The lower Scope shows the recursive response
+`0.5, 0.25, 0.125, 0.0625`.
+
+Select a filter and enter comma- or space-separated coefficients in the
+inspector. Numerator coefficients `b[0], b[1], …` multiply the current and
+previous inputs. An IIR filter subtracts the denominator terms
+`a[1] × y[n-1], a[2] × y[n-2], …` and divides the result by `a[0]`.
+For example, `b = 0.5` and `a = 1, -0.5` give
+`y[n] = 0.5 × x[n] + 0.5 × y[n-1]`.
+
+Applying new coefficients clears that filter's history. Use **Restart run**
+to replay the impulse from tick zero with the edited settings.
+Change the IIR denominator from `1, -0.5` to `1, -0.8` to see a slower decay.
+
 ## Blocks
 
 | Block | What it does |
@@ -93,6 +111,8 @@ Midpoint ties round up. Values outside the range clip to the nearest endpoint.
 | Impulse | Emits a configurable amplitude at tick zero and zero every tick after that. |
 | Adder, Multiplier, Gain | Combine or scale input signals. |
 | Quantizer | Rounds each sample to an adjustable set of levels within a chosen range. |
+| FIR Filter | Combines the current input and previous input samples using the numerator coefficients. |
+| IIR Filter | Uses numerator and denominator coefficients to combine input samples and previous outputs. |
 | Delay | Outputs the previous input sample, starting with its initial value. |
 | Integrator | Updates a stored total using Forward Euler. |
 | Transfer Function | Simulates a first-order system with editable DC gain and time constant using Forward Euler. |

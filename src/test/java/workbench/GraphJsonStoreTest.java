@@ -1,5 +1,7 @@
 package workbench;
 
+import engine.DigitalFilterBlock;
+import engine.DigitalFilterBlock.Coefficients;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -8,6 +10,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -137,6 +140,24 @@ class GraphJsonStoreTest {
         assertEquals(filter.settings(), restoredFilter.settings());
         assertEquals(0.0, reopened.step().portValues().get(restoredFilter).outputs().get(0), TOLERANCE);
         assertEquals(0.6, reopened.step().portValues().get(restoredFilter).outputs().get(0), TOLERANCE);
+    }
+
+    @Test
+    void savesEditedFilterCoefficientsAfterChangingTheSampleRate() throws IOException {
+        WorkbenchModel model = GraphJsonStore.loadExample("digital-filter-response.json");
+        model.changeFilter(model.blockById("fir"), List.of(0.25, 0.5, 0.25), List.of(1.0));
+        model.changeFilter(model.blockById("iir"), List.of(1.0, 0.5), List.of(2.0, -1.0, 0.5));
+        Path file = directory.resolve("filters.json");
+        GraphJsonStore.save(file, model.restartAtSampleRate(200.0));
+
+        WorkbenchModel reopened = GraphJsonStore.load(file);
+        assertEquals(0.005, reopened.stepSizeSeconds(), TOLERANCE);
+        DigitalFilterBlock fir = (DigitalFilterBlock) reopened.blockById("fir").block;
+        DigitalFilterBlock iir = (DigitalFilterBlock) reopened.blockById("iir").block;
+        assertEquals(new Coefficients(List.of(0.25, 0.5, 0.25), List.of(1.0)), fir.getCoefficients());
+        assertEquals(new Coefficients(List.of(1.0, 0.5), List.of(2.0, -1.0, 0.5)), iir.getCoefficients());
+        assertEquals(4, reopened.connections().size());
+        assertEquals(0.25, reopened.step().samplesFor(reopened.blockById("fir-response")).get(0).value(), TOLERANCE);
     }
 
     @Test

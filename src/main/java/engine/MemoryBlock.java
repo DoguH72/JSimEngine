@@ -2,7 +2,7 @@ package engine;
 
 import java.util.List;
 
-abstract class MemoryBlock<T> extends AbstractBlock {
+abstract class MemoryBlock<T> extends StatefulBlock {
     private final InputPort<T> input;
     private final OutputPort<T> output;
     private T state;
@@ -38,10 +38,12 @@ abstract class MemoryBlock<T> extends AbstractBlock {
         return output;
     }
 
+    @Override
     final void prepareNextState(double stepSizeSeconds) {
         nextState = computeNextState(state, input.getValue(), stepSizeSeconds);
     }
 
+    @Override
     final void commitNextState() {
         state = nextState;
     }

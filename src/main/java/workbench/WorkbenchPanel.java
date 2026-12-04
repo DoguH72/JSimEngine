@@ -1,5 +1,8 @@
 package workbench;
 
+import engine.DigitalFilterBlock;
+import engine.DigitalFilterBlock.Coefficients;
+
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -26,6 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 import static workbench.WorkbenchColors.*;
 
@@ -53,8 +57,10 @@ final class WorkbenchPanel extends JPanel {
     private final JTextField bitDepth = new JTextField(6);
     private final JTextField minimum = new JTextField(6);
     private final JTextField maximum = new JTextField(6);
+    private final JTextField numerator = new JTextField(12);
+    private final JTextField denominator = new JTextField(12);
     private final List<JTextField> parameterFields = List.of(amplitude, frequency, highLevel, lowLevel, startTime,
-            dcGain, timeConstant, bitDepth, minimum, maximum);
+            dcGain, timeConstant, bitDepth, minimum, maximum, numerator, denominator);
     private final JPanel gainEditor = new JPanel(new BorderLayout(6, 6));
     private final JPanel parameterEditor = new JPanel();
     private final JPanel frequencyRow = fieldRow("Frequency (Hz)", frequency);
@@ -67,6 +73,8 @@ final class WorkbenchPanel extends JPanel {
     private final JPanel bitDepthRow = fieldRow("Bit depth", bitDepth);
     private final JPanel minimumRow = fieldRow("Minimum", minimum);
     private final JPanel maximumRow = fieldRow("Maximum", maximum);
+    private final JPanel numeratorRow = coefficientRow("Numerator (b)", numerator);
+    private final JPanel denominatorRow = coefficientRow("Denominator (a)", denominator);
     private final JButton addBlock;
     private final JButton removeBlock;
     private final JButton newGraph;
@@ -79,9 +87,11 @@ final class WorkbenchPanel extends JPanel {
     private final JButton applyGain;
     private final JButton applyParameters;
     private final JButton clearSamples;
+    private final JButton restart;
     private final JButton applySampleRate;
     private GraphNode inspectorNode;
     private Map<String, Double> inspectorSettings = Map.of();
+    private Coefficients inspectorCoefficients;
     private JFileChooser fileChooser;
 
     WorkbenchPanel(WorkbenchController controller) {
@@ -103,6 +113,9 @@ final class WorkbenchPanel extends JPanel {
         JMenuItem adcExample = new JMenuItem("Sampling and quantization");
         adcExample.addActionListener(event -> controller.loadAdcExample());
         examples.add(adcExample);
+        JMenuItem filterExample = new JMenuItem("FIR and IIR impulse responses");
+        filterExample.addActionListener(event -> controller.loadFilterExample());
+        examples.add(filterExample);
         loadExample.setComponentPopupMenu(examples);
         openJson = button("Open JSON", controller::openJson, false);
         saveJson = button("Save JSON", controller::saveJson, false);
@@ -121,11 +134,14 @@ final class WorkbenchPanel extends JPanel {
                 case IMPULSE -> controller.changeImpulse(amplitude.getText());
                 case TRANSFER_FUNCTION -> controller.changeTransferFunction(dcGain.getText(), timeConstant.getText());
                 case QUANTIZER -> controller.changeQuantizer(bitDepth.getText(), minimum.getText(), maximum.getText());
+                case FIR_FILTER, IIR_FILTER -> controller.changeFilter(numerator.getText(), denominator.getText());
                 default -> { }
             }
         };
         applyParameters = button("Apply settings", applyBlockParameters, false);
         clearSamples = button("Clear samples", controller::clearSamples, false);
+        restart = button("Restart run", controller::restartRun, false);
+        restart.setToolTipText("Return to tick zero and clear Scope captures");
         applySampleRate = button("Apply rate", () -> controller.changeSampleRate(sampleRate.getText()), false);
         applySampleRate.setToolTipText("Apply the sample rate and restart from tick zero");
         sampleRate.addActionListener(event -> controller.changeSampleRate(sampleRate.getText()));
@@ -225,7 +241,8 @@ final class WorkbenchPanel extends JPanel {
         parameterEditor.setOpaque(false);
         parameterEditor.setLayout(new BoxLayout(parameterEditor, BoxLayout.Y_AXIS));
         for (JPanel row : List.of(frequencyRow, amplitudeRow, highLevelRow, lowLevelRow,
-                startTimeRow, dcGainRow, timeConstantRow, bitDepthRow, minimumRow, maximumRow)) {
+                startTimeRow, dcGainRow, timeConstantRow, bitDepthRow, minimumRow, maximumRow,
+                numeratorRow, denominatorRow)) {
             parameterEditor.add(row);
         }
         JPanel applyRow = new JPanel(new BorderLayout());
@@ -241,7 +258,12 @@ final class WorkbenchPanel extends JPanel {
         JPanel inspectorHolder = new JPanel(new BorderLayout());
         inspectorHolder.setOpaque(false);
         inspectorHolder.add(inspector, BorderLayout.NORTH);
-        sidebar.add(inspectorHolder, BorderLayout.CENTER);
+        JScrollPane inspectorScroll = new JScrollPane(inspectorHolder, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        inspectorScroll.setBorder(BorderFactory.createEmptyBorder());
+        inspectorScroll.setOpaque(false);
+        inspectorScroll.getViewport().setOpaque(false);
+        sidebar.add(inspectorScroll, BorderLayout.CENTER);
         return sidebar;
     }
 
@@ -277,8 +299,9 @@ final class WorkbenchPanel extends JPanel {
         JPanel scopeArea = new JPanel(new BorderLayout());
         scopeArea.setBackground(BACKGROUND);
         scopeArea.add(traces, BorderLayout.CENTER);
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 4));
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
         actions.setOpaque(false);
+        actions.add(restart);
         actions.add(clearSamples);
         scopeArea.add(actions, BorderLayout.SOUTH);
         JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, graph, scopeArea);
@@ -339,6 +362,7 @@ final class WorkbenchPanel extends JPanel {
         addBlock.setEnabled(editable);
         removeBlock.setEnabled(editable && selected != null);
         clearSamples.setEnabled(editable && !samples.isEmpty());
+        restart.setEnabled(editable && !nodes.isEmpty());
         showInspector(selected, editable, snapshot.portValues());
     }
 
@@ -371,6 +395,8 @@ final class WorkbenchPanel extends JPanel {
         selection.setText(selected == null ? "Select a block" : selected.kind + " · " + selected.block.getId());
         signals.setText(selected == null ? "" : formatSignals(selected, portValues.get(selected)));
         Map<String, Double> settings = selected == null ? Map.of() : selected.settings();
+        Coefficients coefficients = selected != null && selected.block instanceof DigitalFilterBlock filter
+                ? filter.getCoefficients() : null;
         GraphNode.Kind kind = selected == null ? null : selected.kind;
         boolean isGain = kind == GraphNode.Kind.GAIN;
         boolean isSine = kind == GraphNode.Kind.SINE;
@@ -380,7 +406,8 @@ final class WorkbenchPanel extends JPanel {
         boolean isImpulse = kind == GraphNode.Kind.IMPULSE;
         boolean isTransfer = kind == GraphNode.Kind.TRANSFER_FUNCTION;
         boolean isQuantizer = kind == GraphNode.Kind.QUANTIZER;
-        if (selected != inspectorNode || !settings.equals(inspectorSettings)) {
+        if (selected != inspectorNode || !settings.equals(inspectorSettings)
+                || !Objects.equals(coefficients, inspectorCoefficients)) {
             gain.setText(Objects.toString(settings.get("factor"), ""));
             amplitude.setText(Objects.toString(settings.get("amplitude"), ""));
             frequency.setText(Objects.toString(settings.get("frequencyHz"), ""));
@@ -392,11 +419,15 @@ final class WorkbenchPanel extends JPanel {
             bitDepth.setText(isQuantizer ? Integer.toString(settings.get("bitDepth").intValue()) : "");
             minimum.setText(Objects.toString(settings.get("minValue"), ""));
             maximum.setText(Objects.toString(settings.get("maxValue"), ""));
+            numerator.setText(coefficients == null ? "" : formatCoefficients(coefficients.numerator()));
+            denominator.setText(coefficients == null ? "" : formatCoefficients(coefficients.denominator()));
             inspectorNode = selected;
             inspectorSettings = settings;
+            inspectorCoefficients = coefficients;
         }
         gainEditor.setVisible(isGain);
-        parameterEditor.setVisible(isWaveform || isStep || isImpulse || isTransfer || isQuantizer);
+        parameterEditor.setVisible(isWaveform || isStep || isImpulse || isTransfer || isQuantizer
+                || coefficients != null);
         frequencyRow.setVisible(isWaveform);
         amplitudeRow.setVisible(isSine || isStep || isImpulse);
         highLevelRow.setVisible(isSquare);
@@ -407,9 +438,12 @@ final class WorkbenchPanel extends JPanel {
         bitDepthRow.setVisible(isQuantizer);
         minimumRow.setVisible(isQuantizer);
         maximumRow.setVisible(isQuantizer);
+        numeratorRow.setVisible(coefficients != null);
+        denominatorRow.setVisible(kind == GraphNode.Kind.IIR_FILTER);
         applyParameters.setText(kind == null ? "Apply settings" : switch (kind) {
             case SINE -> "Apply sine settings";
             case SQUARE -> "Apply square settings";
+            case FIR_FILTER, IIR_FILTER -> "Apply coefficients";
             default -> "Apply settings";
         });
         gain.setEnabled(editable);
@@ -431,6 +465,22 @@ final class WorkbenchPanel extends JPanel {
         row.add(label, BorderLayout.WEST);
         row.add(input, BorderLayout.CENTER);
         return row;
+    }
+
+    private static JPanel coefficientRow(String text, JTextField input) {
+        JPanel row = new JPanel(new BorderLayout(0, 3));
+        row.setOpaque(false);
+        row.setBorder(BorderFactory.createEmptyBorder(0, 0, 6, 0));
+        JLabel label = new JLabel(text);
+        label.setLabelFor(input);
+        input.setToolTipText("Separate coefficients with commas or spaces. Enter the current term first.");
+        row.add(label, BorderLayout.NORTH);
+        row.add(input, BorderLayout.CENTER);
+        return row;
+    }
+
+    private static String formatCoefficients(List<Double> coefficients) {
+        return coefficients.stream().map(Object::toString).collect(Collectors.joining(", "));
     }
 
     private static String formatSignals(GraphNode node, WorkbenchModel.PortValues values) {

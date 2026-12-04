@@ -5,6 +5,8 @@ import javax.swing.Timer;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -62,6 +64,10 @@ final class WorkbenchController {
 
     void loadAdcExample() {
         loadBundledExample("sampling-and-quantization.json", "Sampling and quantization example ready.");
+    }
+
+    void loadFilterExample() {
+        loadBundledExample("digital-filter-response.json", "FIR and IIR impulse responses ready.");
     }
 
     private void loadBundledExample(String filename, String message) {
@@ -209,11 +215,7 @@ final class WorkbenchController {
                 render();
                 return;
             }
-            selected = selected == null ? null : restarted.blockById(selected.block.getId());
-            activeScope = activeScope == null ? null : restarted.blockById(activeScope.block.getId());
-            model = restarted;
-            view.showSampleRate(model.stepSizeSeconds());
-            updateGraph("Sample rate applied. Simulation restarted at tick zero.");
+            useRestartedRun(restarted, "Sample rate applied. Simulation restarted at tick zero.");
         } catch (NumberFormatException invalid) {
             status = "Enter a sample rate in Hz, such as 200.";
             render();
@@ -221,6 +223,20 @@ final class WorkbenchController {
             status = invalid.getMessage();
             render();
         }
+    }
+
+    void restartRun() {
+        if (canEdit()) {
+            useRestartedRun(model.restart(), "Simulation restarted at tick zero.");
+        }
+    }
+
+    private void useRestartedRun(WorkbenchModel restarted, String message) {
+        selected = selected == null ? null : restarted.blockById(selected.block.getId());
+        activeScope = activeScope == null ? null : restarted.blockById(activeScope.block.getId());
+        model = restarted;
+        view.showSampleRate(model.stepSizeSeconds());
+        updateGraph(message);
     }
 
     void changeSine(String amplitude, String frequencyHz) {
@@ -267,6 +283,16 @@ final class WorkbenchController {
     void changeQuantizer(String bitDepth, String minimum, String maximum) {
         applyBlockSettings(node -> model.changeQuantizer(node, Integer.parseInt(bitDepth.trim()),
                 Double.parseDouble(minimum.trim()), Double.parseDouble(maximum.trim())));
+    }
+
+    void changeFilter(String numerator, String denominator) {
+        applyBlockSettings(node -> model.changeFilter(node, parseCoefficients(numerator),
+                node.kind == GraphNode.Kind.IIR_FILTER ? parseCoefficients(denominator) : List.of(1.0)));
+    }
+
+    private static List<Double> parseCoefficients(String text) {
+        return Arrays.stream(text.strip().split("\\s*,\\s*|\\s+", -1))
+                .map(Double::parseDouble).toList();
     }
 
     private void applyBlockSettings(Consumer<GraphNode> edit) {

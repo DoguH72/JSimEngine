@@ -7,6 +7,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.Strictness;
+import engine.DigitalFilterBlock;
+import engine.DigitalFilterBlock.Coefficients;
 import engine.InputPort;
 import engine.OutputPort;
 
@@ -19,9 +21,11 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 final class GraphJsonStore {
@@ -91,7 +95,13 @@ final class GraphJsonStore {
             block.addProperty("x", node.x());
             block.addProperty("y", node.y());
             JsonObject settings = new JsonObject();
-            new TreeMap<>(node.settings()).forEach(settings::addProperty);
+            if (node.block instanceof DigitalFilterBlock filter) {
+                Coefficients coefficients = filter.getCoefficients();
+                settings.add("numerator", JSON.toJsonTree(coefficients.numerator()));
+                settings.add("denominator", JSON.toJsonTree(coefficients.denominator()));
+            } else {
+                new TreeMap<>(node.settings()).forEach(settings::addProperty);
+            }
             block.add("settings", settings);
             blocks.add(block);
         }
@@ -127,11 +137,22 @@ final class GraphJsonStore {
             JsonObject block = object(element, "Block");
             String id = string(block, "id");
             GraphNode.Kind kind = GraphNode.Kind.fromFileType(string(block, "type"));
-            Map<String, Double> settings = new HashMap<>();
-            for (Map.Entry<String, JsonElement> setting : object(block.get("settings"), "Block settings").entrySet()) {
-                settings.put(setting.getKey(), number(setting.getValue(), setting.getKey()));
+            int x = integer(block, "x");
+            int y = integer(block, "y");
+            JsonObject settings = object(block.get("settings"), "Block settings");
+            if (kind.isDigitalFilter()) {
+                if (!settings.keySet().equals(Set.of("numerator", "denominator"))) {
+                    throw new IllegalArgumentException("A digital filter needs numerator and denominator coefficient lists.");
+                }
+                model.addFilter(kind, id, x, y,
+                        new Coefficients(coefficients(settings, "numerator"), coefficients(settings, "denominator")));
+            } else {
+                Map<String, Double> values = new HashMap<>();
+                for (Map.Entry<String, JsonElement> setting : settings.entrySet()) {
+                    values.put(setting.getKey(), number(setting.getValue(), setting.getKey()));
+                }
+                model.addBlock(kind, id, x, y, values);
             }
-            model.addBlock(kind, id, integer(block, "x"), integer(block, "y"), settings);
         }
 
         for (JsonElement element : array(document, "wires")) {
@@ -180,6 +201,14 @@ final class GraphJsonStore {
             throw new IllegalArgumentException("'" + name + "' must be a nonblank string.");
         }
         return value.getAsString();
+    }
+
+    private static List<Double> coefficients(JsonObject settings, String name) {
+        List<Double> coefficients = new ArrayList<>();
+        for (JsonElement value : array(settings, name)) {
+            coefficients.add(number(value, name));
+        }
+        return coefficients;
     }
 
     private static double number(JsonElement value, String name) {
