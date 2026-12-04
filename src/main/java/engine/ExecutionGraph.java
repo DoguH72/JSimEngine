@@ -176,7 +176,7 @@ public class ExecutionGraph {
         }
 
         double timeSeconds = clock.getTimeSeconds();
-        List<MemoryBlock<?>> memoryBlocks = new ArrayList<>();
+        List<StatefulBlock> statefulBlocks = new ArrayList<>();
         for (List<AbstractBlock> batch : batches) {
             boolean parallel = executor != null && batch.size() > 1;
             if (parallel) {
@@ -189,18 +189,18 @@ public class ExecutionGraph {
                 for (Wire<?> wire : outgoingWiresByBlock.getOrDefault(block, List.of())) {
                     wire.transmit();
                 }
-                if (block instanceof MemoryBlock<?> memoryBlock) {
-                    memoryBlocks.add(memoryBlock);
+                if (block instanceof StatefulBlock statefulBlock) {
+                    statefulBlocks.add(statefulBlock);
                 }
             }
         }
 
-        for (MemoryBlock<?> memoryBlock : memoryBlocks) {
-            memoryBlock.prepareNextState(clock.getStepSizeSeconds());
+        for (StatefulBlock statefulBlock : statefulBlocks) {
+            statefulBlock.prepareNextState(clock.getStepSizeSeconds());
         }
         clock.advance();
-        for (MemoryBlock<?> memoryBlock : memoryBlocks) {
-            memoryBlock.commitNextState();
+        for (StatefulBlock statefulBlock : statefulBlocks) {
+            statefulBlock.commitNextState();
         }
     }
 

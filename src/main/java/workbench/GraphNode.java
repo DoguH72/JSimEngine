@@ -4,10 +4,14 @@ import engine.AbstractBlock;
 import engine.AdderBlock;
 import engine.ConstantBlock;
 import engine.DelayBlock;
+import engine.DigitalFilterBlock;
+import engine.DigitalFilterBlock.Coefficients;
+import engine.FirFilterBlock;
 import engine.GainBlock;
 import engine.ImpulseBlock;
 import engine.InputPort;
 import engine.IntegratorBlock;
+import engine.IirFilterBlock;
 import engine.MultiplierBlock;
 import engine.OutputPort;
 import engine.QuantizerBlock;
@@ -32,6 +36,8 @@ final class GraphNode {
         MULTIPLIER("Multiplier", Map.of()),
         GAIN("Gain", Map.of("factor", 2.0)),
         QUANTIZER("Quantizer", Map.of("bitDepth", 8.0, "minValue", -1.0, "maxValue", 1.0)),
+        FIR_FILTER("FIR Filter", Map.of()),
+        IIR_FILTER("IIR Filter", Map.of()),
         DELAY("Delay", Map.of("initialValue", 0.0)),
         INTEGRATOR("Integrator", Map.of("initialValue", 0.0)),
         TRANSFER_FUNCTION("Transfer Function", Map.of("gain", 1.0, "timeConstantSeconds", 0.02)),
@@ -47,6 +53,10 @@ final class GraphNode {
 
         String fileType() {
             return name().toLowerCase(Locale.ROOT);
+        }
+
+        boolean isDigitalFilter() {
+            return this == FIR_FILTER || this == IIR_FILTER;
         }
 
         static Kind fromFileType(String type) {
@@ -134,6 +144,8 @@ final class GraphNode {
                         new QuantizerBlock(id, (int) bitDepth, settings.get("minValue"), settings.get("maxValue"));
                 yield new GraphNode(kind, block, List.of(block.getInput()), List.of(block.getOutput()), x, y, settings);
             }
+            case FIR_FILTER -> createFilter(kind, id, x, y, new Coefficients(List.of(0.5, 0.5), List.of(1.0)));
+            case IIR_FILTER -> createFilter(kind, id, x, y, new Coefficients(List.of(0.5), List.of(1.0, -0.5)));
             case DELAY -> {
                 DelayBlock<Double> block = new DelayBlock<>(id, settings.get("initialValue"));
                 yield new GraphNode(kind, block, List.of(block.getInput()), List.of(block.getOutput()), x, y, settings);
@@ -152,6 +164,27 @@ final class GraphNode {
                 yield new GraphNode(kind, block, List.of(block.getInput()), List.of(), x, y, settings);
             }
         };
+    }
+
+    static GraphNode createFilter(Kind kind, String id, int x, int y, Coefficients coefficients) {
+        DigitalFilterBlock filter = switch (kind) {
+            case FIR_FILTER -> {
+                if (!coefficients.denominator().equals(List.of(1.0))) {
+                    throw new IllegalArgumentException("The FIR denominator must be [1].");
+                }
+                yield new FirFilterBlock(id, coefficients.numerator());
+            }
+            case IIR_FILTER -> new IirFilterBlock(id, coefficients.numerator(), coefficients.denominator());
+            default -> throw new IllegalArgumentException("Choose an FIR or IIR filter.");
+        };
+        return new GraphNode(kind, filter, List.of(filter.getInput()), List.of(filter.getOutput()), x, y, Map.of());
+    }
+
+    GraphNode copyForFreshRun() {
+        if (block instanceof DigitalFilterBlock filter) {
+            return createFilter(kind, block.getId(), x, y, filter.getCoefficients());
+        }
+        return create(kind, block.getId(), x, y, settings());
     }
 
     Map<String, Double> settings() {
@@ -215,6 +248,10 @@ final class GraphNode {
             case MULTIPLIER -> "×";
             case GAIN -> "×" + ((GainBlock) block).getGainFactor();
             case QUANTIZER -> ((QuantizerBlock) block).getBitDepth() + "-bit";
+            case FIR_FILTER ->
+                    "Taps " + ((FirFilterBlock) block).getCoefficients().numerator().size();
+            case IIR_FILTER ->
+                    "Feedback order " + (((IirFilterBlock) block).getCoefficients().denominator().size() - 1);
             case DELAY -> "1 tick";
             case INTEGRATOR -> "Forward Euler";
             case TRANSFER_FUNCTION -> "τ = " + ((TransferFunctionBlock) block).getTimeConstantSeconds() + " s";

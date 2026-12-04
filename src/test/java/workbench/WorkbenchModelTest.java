@@ -203,6 +203,29 @@ class WorkbenchModelTest {
     }
 
     @Test
+    void digitalFilterExampleMatchesThePredictedResponsesAndReplaysWithEdits() throws IOException {
+        WorkbenchModel model = GraphJsonStore.loadExample("digital-filter-response.json");
+        GraphNode firScope = model.blockById("fir-response");
+        GraphNode iirScope = model.blockById("iir-response");
+        double[] firExpected = {0.5, 0.5, 0.0, 0.0};
+        double[] iirExpected = {0.5, 0.25, 0.125, 0.0625};
+        for (int tick = 0; tick < firExpected.length; tick++) {
+            WorkbenchModel.Snapshot snapshot = model.step();
+            assertSample(snapshot.samplesFor(firScope).get(tick), tick * 0.01, firExpected[tick]);
+            assertSample(snapshot.samplesFor(iirScope).get(tick), tick * 0.01, iirExpected[tick]);
+        }
+
+        model.changeFilter(model.blockById("iir"), List.of(0.5), List.of(1.0, -0.8));
+        WorkbenchModel restarted = model.restart();
+        GraphNode replayScope = restarted.blockById("iir-response");
+        assertEquals(0L, restarted.snapshot().tick());
+        assertTrue(restarted.snapshot().samplesFor(replayScope).isEmpty());
+        assertEquals(4, restarted.connections().size());
+        assertSample(restarted.step().samplesFor(replayScope).get(0), 0.0, 0.5);
+        assertSample(restarted.step().samplesFor(replayScope).get(1), 0.01, 0.4);
+    }
+
+    @Test
     void adcExampleShowsAliasingAndRetainsItsLayoutAtTheNewRate() throws IOException {
         WorkbenchModel model = GraphJsonStore.loadExample("sampling-and-quantization.json");
         GraphNode source = model.blockById("test-sine");

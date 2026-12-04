@@ -1,8 +1,11 @@
 package workbench;
 
 import engine.ExecutionGraph;
+import engine.DigitalFilterBlock.Coefficients;
+import engine.FirFilterBlock;
 import engine.GainBlock;
 import engine.ImpulseBlock;
+import engine.IirFilterBlock;
 import engine.InputPort;
 import engine.OutputPort;
 import engine.QuantizerBlock;
@@ -66,9 +69,17 @@ final class WorkbenchModel {
             return this;
         }
 
+        return restartAtStepSize(newStepSize);
+    }
+
+    WorkbenchModel restart() {
+        return restartAtStepSize(stepSizeSeconds());
+    }
+
+    private WorkbenchModel restartAtStepSize(double newStepSize) {
         WorkbenchModel restarted = new WorkbenchModel(newStepSize);
         for (GraphNode node : nodes.values()) {
-            restarted.addBlock(node.kind, node.block.getId(), node.x(), node.y(), node.settings());
+            restarted.addNode(node.copyForFreshRun());
         }
         for (Connection wire : connections) {
             restarted.connect(restarted.blockById(wire.source().block.getId()), wire.outputIndex(),
@@ -113,10 +124,18 @@ final class WorkbenchModel {
     }
 
     GraphNode addBlock(GraphNode.Kind kind, String id, int x, int y, Map<String, Double> settings) {
+        return addNode(GraphNode.create(kind, id, x, y, settings));
+    }
+
+    void addFilter(GraphNode.Kind kind, String id, int x, int y, Coefficients coefficients) {
+        addNode(GraphNode.createFilter(kind, id, x, y, coefficients));
+    }
+
+    private GraphNode addNode(GraphNode node) {
+        String id = node.block.getId();
         if (id.isBlank() || nodes.containsKey(id)) {
             throw new IllegalArgumentException("Block IDs must be nonblank and unique. Invalid ID '" + id + "'.");
         }
-        GraphNode node = GraphNode.create(kind, id, x, y, settings);
         graph.addBlock(node.block);
         nodes.put(id, node);
         if (node.block instanceof ScopeBlock) {
@@ -200,6 +219,17 @@ final class WorkbenchModel {
             throw new IllegalArgumentException("Enter a finite gain value.");
         }
         gain.setGainFactor(factor);
+    }
+
+    void changeFilter(GraphNode node, List<Double> numerator, List<Double> denominator) {
+        requireNode(node);
+        if (node.block instanceof FirFilterBlock fir) {
+            fir.setCoefficients(numerator);
+        } else if (node.block instanceof IirFilterBlock iir) {
+            iir.setCoefficients(numerator, denominator);
+        } else {
+            throw new IllegalArgumentException("Select an FIR or IIR filter to edit its coefficients.");
+        }
     }
 
     void changeQuantizer(GraphNode node, int bitDepth, double minValue, double maxValue) {
