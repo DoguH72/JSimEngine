@@ -1,6 +1,8 @@
 package workbench;
 
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JViewport;
 import javax.swing.SwingUtilities;
 import javax.swing.event.MouseInputAdapter;
 import java.awt.BasicStroke;
@@ -20,6 +22,8 @@ import java.util.List;
 import static workbench.WorkbenchColors.*;
 
 final class GraphCanvas extends JPanel {
+    static final int MIN_ZOOM_PERCENT = 25;
+    static final int MAX_ZOOM_PERCENT = 200;
     private static final int NODE_WIDTH = 154;
     private static final int NODE_HEIGHT = 104;
 
@@ -31,6 +35,7 @@ final class GraphCanvas extends JPanel {
     private List<WorkbenchModel.Connection> connections = List.of();
     private GraphNode selected;
     private boolean editable;
+    private int zoomPercent = 100;
     private GraphNode draggedNode;
     private Point dragOffset;
     private PortHit wireStart;
@@ -48,7 +53,7 @@ final class GraphCanvas extends JPanel {
 
             @Override
             public void mouseDragged(MouseEvent event) {
-                moveGesture(event.getPoint());
+                moveGesture(graphPoint(event.getPoint()));
             }
 
             @Override
@@ -73,8 +78,69 @@ final class GraphCanvas extends JPanel {
         repaint();
     }
 
+    int zoomPercent() {
+        return zoomPercent;
+    }
+
+    void setZoomPercent(int requestedPercent) {
+        int next = Math.max(MIN_ZOOM_PERCENT, Math.min(MAX_ZOOM_PERCENT, requestedPercent));
+        if (next == zoomPercent) {
+            return;
+        }
+
+        JViewport viewport = getParent() instanceof JViewport parent ? parent : null;
+        Rectangle previousView = viewport == null ? null : viewport.getViewRect();
+        int previousZoom = zoomPercent;
+        zoomPercent = next;
+        clearGesture();
+        revalidate();
+
+        if (viewport != null) {
+            // Update scrollbar visibility and the view size before restoring the center.
+            if (viewport.getParent() instanceof JScrollPane scrollPane) {
+                scrollPane.doLayout();
+            }
+            viewport.doLayout();
+            Dimension extent = viewport.getExtentSize();
+            double ratio = zoomPercent / (double) previousZoom;
+            int x = (int) Math.round(previousView.getCenterX() * ratio - extent.width / 2.0);
+            int y = (int) Math.round(previousView.getCenterY() * ratio - extent.height / 2.0);
+            viewport.setViewPosition(new Point(
+                    Math.max(0, Math.min(x, getWidth() - extent.width)),
+                    Math.max(0, Math.min(y, getHeight() - extent.height))));
+        }
+        repaint();
+        firePropertyChange("zoomPercent", previousZoom, zoomPercent);
+    }
+
+    void fitToViewport() {
+        if (getParent() instanceof JViewport viewport) {
+            Dimension extent = viewport.getExtentSize();
+            if (extent.width <= 0 || extent.height <= 0) {
+                return;
+            }
+            Dimension size = graphSize();
+            double fit = Math.min(extent.width / (double) size.width, extent.height / (double) size.height);
+            setZoomPercent(Math.min(100, (int) Math.floor(fit * 100)));
+            viewport.setViewPosition(new Point());
+        }
+    }
+
+    private double scale() {
+        return zoomPercent / 100.0;
+    }
+
+    private Point graphPoint(Point viewPoint) {
+        return new Point((int) Math.rint(viewPoint.x / scale()), (int) Math.rint(viewPoint.y / scale()));
+    }
+
     @Override
     public Dimension getPreferredSize() {
+        Dimension size = graphSize();
+        return new Dimension((int) Math.ceil(size.width * scale()), (int) Math.ceil(size.height * scale()));
+    }
+
+    private Dimension graphSize() {
         int width = 670;
         int height = 265;
         for (GraphNode node : nodes) {
@@ -89,6 +155,7 @@ final class GraphCanvas extends JPanel {
         super.paintComponent(graphics);
         Graphics2D g = (Graphics2D) graphics.create();
         try {
+            g.scale(scale(), scale());
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setColor(BORDER);
             Rectangle clip = g.getClipBounds();
@@ -186,7 +253,7 @@ final class GraphCanvas extends JPanel {
     }
 
     private void beginGesture(MouseEvent event) {
-        Point point = event.getPoint();
+        Point point = graphPoint(event.getPoint());
         if (SwingUtilities.isRightMouseButton(event) && editable) {
             PortHit input = findPort(point, false);
             if (input != null) {
@@ -237,11 +304,12 @@ final class GraphCanvas extends JPanel {
         }
     }
 
-    private void finishGesture(Point point) {
+    private void finishGesture(Point viewPoint) {
         PortHit start = wireStart;
         WorkbenchModel.Connection original = liftedWire;
         clearGesture();
         if (start != null) {
+            Point point = graphPoint(viewPoint);
             PortHit input = findPort(point, false);
             if (input != null) {
                 if (original == null) {
@@ -249,7 +317,7 @@ final class GraphCanvas extends JPanel {
                 } else {
                     controller.moveConnection(original, input.node(), input.index());
                 }
-            } else if (original != null && getVisibleRect().contains(point) && findNode(point) == null
+            } else if (original != null && getVisibleRect().contains(viewPoint) && findNode(point) == null
                     && findPort(point, true) == null) {
                 controller.disconnect(original.target(), original.inputIndex());
             }

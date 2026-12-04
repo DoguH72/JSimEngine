@@ -5,6 +5,7 @@ import engine.AdderBlock;
 import engine.ConstantBlock;
 import engine.DelayBlock;
 import engine.GainBlock;
+import engine.ImpulseBlock;
 import engine.InputPort;
 import engine.IntegratorBlock;
 import engine.MultiplierBlock;
@@ -12,6 +13,8 @@ import engine.OutputPort;
 import engine.ScopeBlock;
 import engine.SineWaveBlock;
 import engine.SquareWaveBlock;
+import engine.StepBlock;
+import engine.TransferFunctionBlock;
 
 import java.util.List;
 import java.util.Locale;
@@ -22,12 +25,15 @@ final class GraphNode {
     enum Kind {
         SINE("Sine Wave", Map.of("amplitude", 1.0, "frequencyHz", 25.0, "phaseRadians", 0.0)),
         SQUARE("Square Wave", Map.of("frequencyHz", 25.0, "highValue", 1.0, "lowValue", -1.0)),
+        STEP("Step", Map.of("amplitude", 1.0, "startTimeSeconds", 0.0)),
+        IMPULSE("Impulse", Map.of("amplitude", 1.0)),
         CONSTANT("Constant", Map.of("value", 1.0)),
         ADDER("Adder", Map.of()),
         MULTIPLIER("Multiplier", Map.of()),
         GAIN("Gain", Map.of("factor", 2.0)),
         DELAY("Delay", Map.of("initialValue", 0.0)),
         INTEGRATOR("Integrator", Map.of("initialValue", 0.0)),
+        TRANSFER_FUNCTION("Transfer Function", Map.of("gain", 1.0, "timeConstantSeconds", 0.02)),
         SCOPE("Scope", Map.of());
 
         private final String label;
@@ -92,6 +98,14 @@ final class GraphNode {
                         settings.get("highValue"), settings.get("lowValue"));
                 yield new GraphNode(kind, block, List.of(), List.of(block.getOutput()), x, y, settings);
             }
+            case STEP -> {
+                StepBlock block = new StepBlock(id, settings.get("amplitude"), settings.get("startTimeSeconds"));
+                yield new GraphNode(kind, block, List.of(), List.of(block.getOutput()), x, y, settings);
+            }
+            case IMPULSE -> {
+                ImpulseBlock block = new ImpulseBlock(id, settings.get("amplitude"));
+                yield new GraphNode(kind, block, List.of(), List.of(block.getOutput()), x, y, settings);
+            }
             case CONSTANT -> {
                 ConstantBlock block = new ConstantBlock(id, settings.get("value"));
                 yield new GraphNode(kind, block, List.of(), List.of(block.getOutputPort()), x, y, settings);
@@ -118,6 +132,11 @@ final class GraphNode {
                 IntegratorBlock block = new IntegratorBlock(id, settings.get("initialValue"));
                 yield new GraphNode(kind, block, List.of(block.getInput()), List.of(block.getOutput()), x, y, settings);
             }
+            case TRANSFER_FUNCTION -> {
+                TransferFunctionBlock block =
+                        new TransferFunctionBlock(id, settings.get("gain"), settings.get("timeConstantSeconds"));
+                yield new GraphNode(kind, block, List.of(block.getInput()), List.of(block.getOutput()), x, y, settings);
+            }
             case SCOPE -> {
                 ScopeBlock block = new ScopeBlock(id);
                 yield new GraphNode(kind, block, List.of(block.getInput()), List.of(), x, y, settings);
@@ -136,6 +155,15 @@ final class GraphNode {
         if (block instanceof SquareWaveBlock square) {
             return Map.of("frequencyHz", square.getFrequencyHz(),
                     "highValue", square.getHighValue(), "lowValue", square.getLowValue());
+        }
+        if (block instanceof StepBlock step) {
+            return Map.of("amplitude", step.getAmplitude(), "startTimeSeconds", step.getStartTimeSeconds());
+        }
+        if (block instanceof ImpulseBlock impulse) {
+            return Map.of("amplitude", impulse.getAmplitude());
+        }
+        if (block instanceof TransferFunctionBlock transfer) {
+            return Map.of("gain", transfer.getGain(), "timeConstantSeconds", transfer.getTimeConstantSeconds());
         }
         return initialSettings;
     }
@@ -167,12 +195,15 @@ final class GraphNode {
         return switch (kind) {
             case SINE -> ((SineWaveBlock) block).getFrequencyHz() + " Hz";
             case SQUARE -> ((SquareWaveBlock) block).getFrequencyHz() + " Hz";
+            case STEP -> "Starts at " + ((StepBlock) block).getStartTimeSeconds() + " s";
+            case IMPULSE -> "Tick 0";
             case CONSTANT -> initialSettings.get("value").toString();
             case ADDER -> "+";
             case MULTIPLIER -> "×";
             case GAIN -> "×" + ((GainBlock) block).getGainFactor();
             case DELAY -> "1 tick";
             case INTEGRATOR -> "Forward Euler";
+            case TRANSFER_FUNCTION -> "τ = " + ((TransferFunctionBlock) block).getTimeConstantSeconds() + " s";
             case SCOPE -> "Waveform";
         };
     }
