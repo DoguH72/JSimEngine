@@ -2,7 +2,6 @@ package engine;
 
 import java.util.List;
 
-/** A numeric sink that reads the signal delivered on the current tick. */
 public final class ScopeBlock extends AbstractBlock {
     private final InputPort<Double> input = new InputPort<>("in", 0.0);
     private double sample;

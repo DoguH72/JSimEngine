@@ -1,6 +1,5 @@
 package engine;
 
-/** Simulates H(s) = gain / (1 + timeConstantSeconds * s) using Forward Euler. */
 public final class TransferFunctionBlock extends MemoryBlock<Double> {
     private double gain;
     private double timeConstantSeconds;
@@ -10,7 +9,6 @@ public final class TransferFunctionBlock extends MemoryBlock<Double> {
         setParameters(gain, timeConstantSeconds);
     }
 
-    /** Updates the parameters between ticks without resetting the output state. */
     public void setParameters(double gain, double timeConstantSeconds) {
         if (!Double.isFinite(gain)) {
             throw new IllegalArgumentException("The DC gain must be finite.");

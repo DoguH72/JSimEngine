@@ -14,7 +14,6 @@ public final class SineWaveBlock extends WaveformBlock {
         setParameters(amplitude, frequencyHz);
     }
 
-    /** Updates the parameters between simulation ticks. */
     public void setParameters(double amplitude, double frequencyHz) {
         if (!Double.isFinite(amplitude) || !Double.isFinite(frequencyHz) || frequencyHz < 0.0) {
             throw new IllegalArgumentException("Enter a finite amplitude and a finite, nonnegative frequency.");

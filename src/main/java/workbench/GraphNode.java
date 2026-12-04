@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** A block and its layout on the canvas, with the numeric ports offered by the editor. */
 final class GraphNode {
     enum Kind {
         SINE("Sine Wave", Map.of("amplitude", 1.0, "frequencyHz", 25.0, "phaseRadians", 0.0)),
@@ -182,7 +181,6 @@ final class GraphNode {
     }
 
     void moveTo(int x, int y) {
-        // Leave room for the block and its ports in the canvas's integer coordinates.
         int maxPosition = Integer.MAX_VALUE - 256;
         if (x < 0 || y < 0 || x > maxPosition || y > maxPosition) {
             throw new IllegalArgumentException("Block position is outside the canvas range.");

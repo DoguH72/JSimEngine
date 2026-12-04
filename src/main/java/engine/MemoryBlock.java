@@ -2,7 +2,6 @@ package engine;
 
 import java.util.List;
 
-/** Publishes stored state and uses the input to prepare state for the next tick. */
 abstract class MemoryBlock<T> extends AbstractBlock {
     private final InputPort<T> input;
     private final OutputPort<T> output;

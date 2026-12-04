@@ -26,12 +26,10 @@ public class ExecutionGraph {
         clock = new SimulationClock(stepSizeSeconds);
     }
 
-    /** Returns the tick index that the next call to step will evaluate. */
     public long getTick() {
         return clock.getTick();
     }
 
-    /** Returns the simulation time that the next call to step will evaluate. */
     public double getTimeSeconds() {
         return clock.getTimeSeconds();
     }
@@ -61,7 +59,6 @@ public class ExecutionGraph {
         }
     }
 
-    /** Orders blocks by the values they need from other blocks on this tick. */
     public List<AbstractBlock> getTopologicallySortedBlocks() {
         List<AbstractBlock> sortedBlocks = new ArrayList<>(blocks.size());
         for (List<AbstractBlock> batch : getExecutionBatches()) {
@@ -70,7 +67,6 @@ public class ExecutionGraph {
         return sortedBlocks;
     }
 
-    /** Groups blocks that can evaluate together with the inputs available in each batch. */
     public List<List<AbstractBlock>> getExecutionBatches() {
         return getExecutionBatches(indexOutputPorts());
     }
@@ -96,7 +92,6 @@ public class ExecutionGraph {
             AbstractBlock sourceBlock = outputPortToBlockMap.get(wire.getSource());
             AbstractBlock targetBlock = inputPortToBlockMap.get(wire.getTarget());
 
-            // A memory block's input only affects its output on a later tick.
             if (sourceBlock != null && targetBlock != null && !(targetBlock instanceof MemoryBlock<?>)) {
                 adjacencyList.get(sourceBlock).add(targetBlock);
                 inDegree.put(targetBlock, inDegree.get(targetBlock) + 1);
@@ -113,7 +108,6 @@ public class ExecutionGraph {
         List<List<AbstractBlock>> batches = new ArrayList<>();
         int scheduledBlocks = 0;
         while (!queue.isEmpty()) {
-            // Blocks unlocked by this batch join the queue for the next one.
             int batchSize = queue.size();
             List<AbstractBlock> batch = new ArrayList<>(batchSize);
             for (int position = 0; position < batchSize; position++) {
@@ -148,19 +142,10 @@ public class ExecutionGraph {
         return outputPortToBlockMap;
     }
 
-    /** Evaluates one tick and advances the clock after preparing all state updates. */
     public void step() {
         stepUsing(null);
     }
 
-    /**
-     * Evaluates one tick, using the supplied executor for batches with multiple blocks.
-     * Call from outside the worker pool and keep the executor running until the step returns.
-     * Blocks may read their inputs and update their own outputs without mutating shared signals.
-     * Graph edits and calls to step belong between completed ticks.
-     *
-     * @throws java.util.concurrent.CompletionException if a worker fails or a task is rejected
-     */
     public void step(ExecutorService executor) {
         stepUsing(Objects.requireNonNull(executor, "executor"));
     }
@@ -184,7 +169,6 @@ public class ExecutionGraph {
         for (Wire<?> wire : wires) {
             AbstractBlock sourceBlock = outputPortToBlockMap.get(wire.getSource());
             if (sourceBlock == null) {
-                // A source outside the graph already holds the value for this step.
                 wire.transmit();
             } else {
                 outgoingWiresByBlock.computeIfAbsent(sourceBlock, ignored -> new ArrayList<>()).add(wire);
@@ -214,7 +198,6 @@ public class ExecutionGraph {
         for (MemoryBlock<?> memoryBlock : memoryBlocks) {
             memoryBlock.prepareNextState(clock.getStepSizeSeconds());
         }
-        // Check the clock can advance before committing the prepared state.
         clock.advance();
         for (MemoryBlock<?> memoryBlock : memoryBlocks) {
             memoryBlock.commitNextState();
@@ -230,7 +213,6 @@ public class ExecutionGraph {
         } catch (RejectedExecutionException failure) {
             tasks.add(CompletableFuture.failedFuture(failure));
         }
-        // Wait for every submitted worker even when a worker or submission fails.
         CompletableFuture.allOf(tasks.toArray(CompletableFuture<?>[]::new)).join();
     }
 

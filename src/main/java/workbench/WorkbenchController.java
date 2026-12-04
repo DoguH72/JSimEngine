@@ -10,7 +10,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
-/** Translates Swing actions into graph edits or requests for a single simulation tick. */
 final class WorkbenchController {
     private WorkbenchModel model = new WorkbenchModel();
     private boolean playing;

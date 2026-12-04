@@ -16,7 +16,6 @@ import java.util.Locale;
 
 import static workbench.WorkbenchColors.*;
 
-/** Displays the one-sided FFT of the latest power-of-two window in a scope trace. */
 final class SpectrumPanel extends JPanel {
     private GraphNode scope;
     private List<WorkbenchModel.Sample> samples = List.of();

@@ -1,6 +1,5 @@
 package engine;
 
-/** Outputs zero until the configured start time, then holds the amplitude. */
 public final class StepBlock extends WaveformBlock {
     private double amplitude;
     private double startTimeSeconds;
@@ -10,7 +9,6 @@ public final class StepBlock extends WaveformBlock {
         setParameters(amplitude, startTimeSeconds);
     }
 
-    /** Updates the parameters between simulation ticks. */
     public void setParameters(double amplitude, double startTimeSeconds) {
         if (!Double.isFinite(amplitude)) {
             throw new IllegalArgumentException("The step amplitude must be finite.");

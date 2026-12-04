@@ -3,7 +3,6 @@ package engine;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Computes the one-sided amplitude spectrum of uniformly spaced real samples. */
 public final class Spectrum {
     public record Bin(double frequencyHz, double amplitude) {
     }
@@ -11,7 +10,6 @@ public final class Spectrum {
     private Spectrum() {
     }
 
-    /** The sample count must be a power of two and at least two. */
     public static List<Bin> analyze(double[] samples, double sampleRateHz) {
         int count = samples.length;
         if (count < 2 || Integer.bitCount(count) != 1) {
@@ -28,7 +26,6 @@ public final class Spectrum {
             if (!Double.isFinite(samples[index])) {
                 throw new IllegalArgumentException("The spectrum needs finite sample values.");
             }
-            // Bit reversal puts the samples in the order used by the iterative FFT.
             int reversedIndex = Integer.reverse(index) >>> (Integer.SIZE - indexBits);
             real[reversedIndex] = samples[index] / count;
         }
@@ -54,7 +51,6 @@ public final class Spectrum {
         List<Bin> bins = new ArrayList<>(count / 2 + 1);
         for (int index = 0; index <= count / 2; index++) {
             double amplitude = Math.hypot(real[index], imaginary[index]);
-            // Interior bins have a matching negative-frequency bin.
             if (index > 0 && index < count / 2) {
                 amplitude *= 2;
             }
