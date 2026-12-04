@@ -2,12 +2,15 @@ package workbench;
 
 import engine.ExecutionGraph;
 import engine.GainBlock;
+import engine.ImpulseBlock;
 import engine.InputPort;
 import engine.OutputPort;
 import engine.ScopeBlock;
 import engine.SimulationClock;
 import engine.SineWaveBlock;
 import engine.SquareWaveBlock;
+import engine.StepBlock;
+import engine.TransferFunctionBlock;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -193,6 +196,30 @@ final class WorkbenchModel {
             throw new IllegalArgumentException("Select a square wave to edit its settings.");
         }
         square.setParameters(frequencyHz, highValue, lowValue);
+    }
+
+    void changeStep(GraphNode node, double amplitude, double startTimeSeconds) {
+        requireNode(node);
+        if (!(node.block instanceof StepBlock step)) {
+            throw new IllegalArgumentException("Select a step to edit its settings.");
+        }
+        step.setParameters(amplitude, startTimeSeconds);
+    }
+
+    void changeImpulse(GraphNode node, double amplitude) {
+        requireNode(node);
+        if (!(node.block instanceof ImpulseBlock impulse)) {
+            throw new IllegalArgumentException("Select an impulse to edit its amplitude.");
+        }
+        impulse.setAmplitude(amplitude);
+    }
+
+    void changeTransferFunction(GraphNode node, double gain, double timeConstantSeconds) {
+        requireNode(node);
+        if (!(node.block instanceof TransferFunctionBlock transfer)) {
+            throw new IllegalArgumentException("Select a transfer function to edit its settings.");
+        }
+        transfer.setParameters(gain, timeConstantSeconds);
     }
 
     void clearSamples(GraphNode scope) {

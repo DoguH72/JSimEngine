@@ -116,6 +116,30 @@ class GraphJsonStoreTest {
     }
 
     @Test
+    void savesEditedResponseBlockSettingsAndReopensAtTickZero() throws IOException {
+        WorkbenchModel model = new WorkbenchModel();
+        GraphNode step = model.addBlock(GraphNode.Kind.STEP, 0, 0);
+        GraphNode impulse = model.addBlock(GraphNode.Kind.IMPULSE, 0, 130);
+        GraphNode filter = model.addBlock(GraphNode.Kind.TRANSFER_FUNCTION, 200, 0);
+        model.changeStep(step, 3.0, 0.02);
+        model.changeImpulse(impulse, 2.0);
+        model.changeTransferFunction(filter, 1.5, 0.05);
+        model.connect(impulse, 0, filter, 0);
+        model.step();
+
+        Path file = directory.resolve("response.json");
+        GraphJsonStore.save(file, model);
+        WorkbenchModel reopened = GraphJsonStore.load(file);
+        assertEquals(0L, reopened.snapshot().tick());
+        assertEquals(step.settings(), reopened.blockById(step.block.getId()).settings());
+        assertEquals(impulse.settings(), reopened.blockById(impulse.block.getId()).settings());
+        GraphNode restoredFilter = reopened.blockById(filter.block.getId());
+        assertEquals(filter.settings(), restoredFilter.settings());
+        assertEquals(0.0, reopened.step().portValues().get(restoredFilter).outputs().get(0), TOLERANCE);
+        assertEquals(0.6, reopened.step().portValues().get(restoredFilter).outputs().get(0), TOLERANCE);
+    }
+
+    @Test
     void rejectsUnsupportedVersionsAndMalformedJson() throws IOException {
         Path file = directory.resolve("invalid.json");
         Files.writeString(file, """

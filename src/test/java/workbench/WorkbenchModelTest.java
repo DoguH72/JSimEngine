@@ -3,6 +3,7 @@ package workbench;
 import engine.Spectrum;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.util.Comparator;
 import java.util.List;
 
@@ -148,6 +149,56 @@ class WorkbenchModelTest {
             assertSample(model.step().samplesFor(scope).get(tick), tick * 0.01, expected);
         }
         assertSample(model.snapshot().samplesFor(scope).get(1), 0.01, 1.0);
+    }
+
+    @Test
+    void stepHoldsItsValueFromTheFirstSampleAfterTheRequestedStart() {
+        WorkbenchModel model = new WorkbenchModel();
+        GraphNode source = model.addBlock(GraphNode.Kind.STEP, 0, 0);
+        GraphNode scope = model.addBlock(GraphNode.Kind.SCOPE, 200, 0);
+        model.connect(source, 0, scope, 0);
+        model.changeStep(source, 2.0, 0.015);
+        assertThrows(IllegalArgumentException.class, () -> model.changeStep(source, 3.0, -0.01));
+
+        assertSample(model.step().samplesFor(scope).get(0), 0.00, 0.0);
+        assertSample(model.step().samplesFor(scope).get(1), 0.01, 0.0);
+        assertSample(model.step().samplesFor(scope).get(2), 0.02, 2.0);
+        assertSample(model.step().samplesFor(scope).get(3), 0.03, 2.0);
+    }
+
+    @Test
+    void impulseAppearsOnceAndTheFilterUsesTheGraphsStepSize() {
+        WorkbenchModel model = new WorkbenchModel(0.005);
+        GraphNode impulse = model.addBlock(GraphNode.Kind.IMPULSE, 0, 0);
+        GraphNode filter = model.addBlock(GraphNode.Kind.TRANSFER_FUNCTION, 200, 0);
+        GraphNode scope = model.addBlock(GraphNode.Kind.SCOPE, 400, 0);
+        model.changeImpulse(impulse, 2.0);
+        model.changeTransferFunction(filter, 2.0, 0.02);
+        model.connect(impulse, 0, filter, 0);
+        model.connect(filter, 0, scope, 0);
+
+        WorkbenchModel.Snapshot first = model.step();
+        assertEquals(2.0, first.portValues().get(impulse).outputs().get(0), TOLERANCE);
+        assertSample(first.samplesFor(scope).get(0), 0.0, 0.0);
+        WorkbenchModel.Snapshot second = model.step();
+        assertEquals(0.0, second.portValues().get(impulse).outputs().get(0), TOLERANCE);
+        assertSample(second.samplesFor(scope).get(1), 0.005, 1.0);
+        assertThrows(IllegalArgumentException.class, () -> model.changeTransferFunction(filter, 3.0, 0.0));
+        assertSample(model.step().samplesFor(scope).get(2), 0.010, 0.75);
+        assertSample(model.step().samplesFor(scope).get(3), 0.015, 0.5625);
+    }
+
+    @Test
+    void bundledExampleMatchesTheWiredAndFirstOrderStepResponses() throws IOException {
+        WorkbenchModel model = GraphJsonStore.loadExample("rc-step-response.json");
+        GraphNode transferScope = model.blockById("transfer-output");
+        GraphNode wiredScope = model.blockById("wired-output");
+        double[] expected = {0.0, 0.5, 0.75, 0.875};
+        for (int tick = 0; tick < expected.length; tick++) {
+            WorkbenchModel.Snapshot snapshot = model.step();
+            assertSample(snapshot.samplesFor(transferScope).get(tick), tick * 0.01, expected[tick]);
+            assertSample(snapshot.samplesFor(wiredScope).get(tick), tick * 0.01, expected[tick]);
+        }
     }
 
     @Test

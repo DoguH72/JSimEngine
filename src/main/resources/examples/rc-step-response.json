@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "stepSizeSeconds": 0.01,
+  "blocks": [
+    { "id": "unit-step", "type": "step", "x": 16, "y": 47, "settings": { "amplitude": 1.0, "startTimeSeconds": 0.0 } },
+    { "id": "first-order-rc", "type": "transfer_function", "x": 582, "y": 20, "settings": { "gain": 1.0, "timeConstantSeconds": 0.02 } },
+    { "id": "transfer-output", "type": "scope", "x": 768, "y": 20, "settings": {} },
+    { "id": "difference", "type": "adder", "x": 210, "y": 155, "settings": {} },
+    { "id": "rate", "type": "gain", "x": 396, "y": 155, "settings": { "factor": 50.0 } },
+    { "id": "capacitor", "type": "integrator", "x": 582, "y": 155, "settings": { "initialValue": 0.0 } },
+    { "id": "wired-output", "type": "scope", "x": 768, "y": 155, "settings": {} },
+    { "id": "feedback", "type": "gain", "x": 24, "y": 280, "settings": { "factor": -1.0 } }
+  ],
+  "wires": [
+    { "from": { "blockId": "unit-step", "port": "out" }, "to": { "blockId": "first-order-rc", "port": "in" } },
+    { "from": { "blockId": "first-order-rc", "port": "out" }, "to": { "blockId": "transfer-output", "port": "in" } },
+    { "from": { "blockId": "unit-step", "port": "out" }, "to": { "blockId": "difference", "port": "inA" } },
+    { "from": { "blockId": "difference", "port": "sum" }, "to": { "blockId": "rate", "port": "in" } },
+    { "from": { "blockId": "rate", "port": "out" }, "to": { "blockId": "capacitor", "port": "in" } },
+    { "from": { "blockId": "capacitor", "port": "out" }, "to": { "blockId": "wired-output", "port": "in" } },
+    { "from": { "blockId": "capacitor", "port": "out" }, "to": { "blockId": "feedback", "port": "in" } },
+    { "from": { "blockId": "feedback", "port": "out" }, "to": { "blockId": "difference", "port": "inB" } }
+  ]
+}

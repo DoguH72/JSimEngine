@@ -45,6 +45,9 @@ input. Drop it on empty canvas or right-click the input to disconnect it.
 Select a block to see its latest port values, or select a Scope to see its
 waveform.
 
+Use **−** and **+** above the graph to zoom from 25% to 200%, or **Fit** to
+bring the graph into view. Click the percentage to return to 100% zoom.
+
 ## View a signal's spectrum
 
 While paused, select a Sine Wave or Square Wave block to edit its frequency.
@@ -66,9 +69,12 @@ paused to start a fresh measurement after an edit.
 |---|---|
 | Constant | Produces the same value every tick. |
 | Sine Wave, Square Wave | Generate a sample at the current simulation time. |
+| Step | Switches from zero to a configurable amplitude at the first sample on or after the start time. |
+| Impulse | Emits a configurable amplitude at tick zero and zero every tick after that. |
 | Adder, Multiplier, Gain | Combine or scale input signals. |
 | Delay | Outputs the previous input sample, starting with its initial value. |
 | Integrator | Updates a stored total using Forward Euler. |
+| Transfer Function | Simulates a first-order system with editable DC gain and time constant using Forward Euler. |
 | Scope | Displays samples from a connected signal over time. |
 
 ### Example · RC low-pass filter
@@ -85,6 +91,23 @@ Integrator ──▶ Gain(×−1) ──▶ Adder.inB
 With the default `0.01 s` step, the Integrator moves its voltage halfway toward
 the input each tick. The Scope should show `0`, `0.50`, `0.75`, and `−0.125`
 over the first four ticks.
+
+### Compare two RC step responses
+
+While paused, choose **Load example → RC step response**.
+The Step drives both the first-order block and the wired feedback circuit.
+Press **Step** four times, then select each Scope to compare the samples.
+Both start at zero and give `0`, `0.5`, `0.75`, and `0.875`.
+
+The Transfer Function block models `H(s) = K / (1 + τs)`, where `K` is the DC
+gain and `τ` is the time constant in seconds. With the default `K = 1`,
+`τ = 0.02 s`, and a `0.01 s` simulation step, Forward Euler moves the output
+halfway toward the input on every tick.
+
+Try a fresh `Impulse → Transfer Function → Scope` graph to see the response to
+a single sample. With the default settings the first four outputs are
+`0`, `0.5`, `0.25`, and `0.125`. Save and reopen the graph to replay from tick
+zero. The default impulse has sample height one.
 
 ## Save and reopen a graph
 
@@ -120,7 +143,6 @@ the canvas and the Scope.
 
 ## Planned experiments
 
-- A first-order transfer function block for models expressed as `H(s)`.
 - An analog-to-digital conversion demo for sampling and quantization.
 - A one-variable Kalman filter for estimating a signal from noisy measurements.
 

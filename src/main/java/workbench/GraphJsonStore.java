@@ -11,6 +11,8 @@ import engine.InputPort;
 import engine.OutputPort;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -52,15 +54,26 @@ final class GraphJsonStore {
     }
 
     static WorkbenchModel load(Path path) throws IOException {
-        JsonElement document;
         try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
-            document = JSON.fromJson(reader, JsonElement.class);
+            return read(reader);
+        }
+    }
+
+    static WorkbenchModel loadExample(String filename) throws IOException {
+        try (InputStream input = GraphJsonStore.class.getResourceAsStream("/examples/" + filename)) {
+            if (input == null) {
+                throw new IOException("Missing bundled example " + filename + ".");
+            }
+            return read(new InputStreamReader(input, StandardCharsets.UTF_8));
+        }
+    }
+
+    private static WorkbenchModel read(Reader reader) throws IOException {
+        try {
+            JsonElement document = JSON.fromJson(reader, JsonElement.class);
+            return decode(object(document, "Graph document"));
         } catch (JsonParseException invalid) {
             throw new IOException("Invalid JSON. " + invalid.getMessage(), invalid);
-        }
-
-        try {
-            return decode(object(document, "Graph document"));
         } catch (IllegalArgumentException invalid) {
             throw new IOException("Invalid graph. " + invalid.getMessage(), invalid);
         }

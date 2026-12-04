@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
 /** Translates Swing actions into graph edits or requests for a single simulation tick. */
 final class WorkbenchController {
@@ -31,7 +32,7 @@ final class WorkbenchController {
 
     WorkbenchController() {
         view = new WorkbenchPanel(this);
-        loadExample();
+        loadSineExample();
     }
 
     WorkbenchPanel view() {
@@ -51,12 +52,23 @@ final class WorkbenchController {
         }
     }
 
-    void loadExample() {
+    void loadSineExample() {
         if (canEdit()) {
             model = new WorkbenchModel();
             activeScope = model.loadExample();
             selected = activeScope;
             updateGraph("Example ready.");
+        }
+    }
+
+    void loadRcExample() {
+        if (!canEdit()) {
+            return;
+        }
+        try {
+            showGraph(GraphJsonStore.loadExample("rc-step-response.json"), "RC step response ready.");
+        } catch (IOException failure) {
+            view.showFileError("Could not load example", failure.getMessage());
         }
     }
 
@@ -98,13 +110,16 @@ final class WorkbenchController {
     }
 
     void openGraph(Path path) throws IOException {
-        WorkbenchModel loaded = GraphJsonStore.load(path);
+        showGraph(GraphJsonStore.load(path), "Opened " + path.getFileName() + ".");
+    }
+
+    private void showGraph(WorkbenchModel loaded, String message) {
         model = loaded;
         activeScope = model.nodes().stream()
                 .filter(node -> node.kind == GraphNode.Kind.SCOPE)
                 .findFirst().orElse(null);
         selected = activeScope;
-        updateGraph("Opened " + path.getFileName() + ".");
+        updateGraph(message);
     }
 
     void saveGraph(Path path) throws IOException {
@@ -198,6 +213,34 @@ final class WorkbenchController {
                 status = "Square wave settings updated for the next tick.";
             } catch (NumberFormatException invalid) {
                 status = "Enter numbers for the frequency and signal levels.";
+            } catch (IllegalArgumentException invalid) {
+                status = invalid.getMessage();
+            }
+            render();
+        }
+    }
+
+    void changeStep(String amplitude, String startTimeSeconds) {
+        applyBlockSettings(node -> model.changeStep(node, Double.parseDouble(amplitude.trim()),
+                Double.parseDouble(startTimeSeconds.trim())));
+    }
+
+    void changeImpulse(String amplitude) {
+        applyBlockSettings(node -> model.changeImpulse(node, Double.parseDouble(amplitude.trim())));
+    }
+
+    void changeTransferFunction(String gain, String timeConstantSeconds) {
+        applyBlockSettings(node -> model.changeTransferFunction(node, Double.parseDouble(gain.trim()),
+                Double.parseDouble(timeConstantSeconds.trim())));
+    }
+
+    private void applyBlockSettings(Consumer<GraphNode> edit) {
+        if (canEdit() && selected != null) {
+            try {
+                edit.accept(selected);
+                status = selected.kind + " settings updated for the next tick.";
+            } catch (NumberFormatException invalid) {
+                status = "Enter numbers for the block settings.";
             } catch (IllegalArgumentException invalid) {
                 status = invalid.getMessage();
             }
