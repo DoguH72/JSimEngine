@@ -140,6 +140,21 @@ class GraphJsonStoreTest {
     }
 
     @Test
+    void savesTheAppliedSampleRateAndEditedQuantizer() throws IOException {
+        WorkbenchModel model = GraphJsonStore.loadExample("sampling-and-quantization.json");
+        model.changeQuantizer(model.blockById("adc"), 12, -0.75, 0.90);
+        Path file = directory.resolve("adc.json");
+        GraphJsonStore.save(file, model.restartAtSampleRate(200.0));
+
+        WorkbenchModel reopened = GraphJsonStore.load(file);
+        assertEquals(0.005, reopened.stepSizeSeconds(), TOLERANCE);
+        GraphNode quantizer = reopened.blockById("adc");
+        assertEquals(Map.of("bitDepth", 12.0, "minValue", -0.75, "maxValue", 0.90), quantizer.settings());
+        assertEquals(0L, reopened.snapshot().tick());
+        assertEquals(3, reopened.connections().size());
+    }
+
+    @Test
     void rejectsUnsupportedVersionsAndMalformedJson() throws IOException {
         Path file = directory.resolve("invalid.json");
         Files.writeString(file, """

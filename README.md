@@ -63,6 +63,26 @@ The tab shows the sample rate and the spacing between frequency bins. A tone
 between bins can spread across neighboring bins. Use **Clear samples** while
 paused to start a fresh measurement after an edit.
 
+## Try sampling and quantization
+
+Choose **Load example → Sampling and quantization**. A `75 Hz` sine feeds
+an unquantized Scope and a second Scope through a Quantizer.
+
+1. Select the upper Scope, open **Spectrum**, and run the graph. At the
+   default `100 Hz` sample rate, the peak appears at `25 Hz`.
+2. Pause, enter `200` in **Sample rate (Hz)** at the bottom of the window, and
+   click **Apply rate**. The graph starts at tick zero with its current
+   blocks and settings. After running again, the peak appears at `75 Hz`.
+   A rate change resets Scope captures and restores each block's initial state.
+3. Select the lower Scope and open **Waveform**. The demo's 2-bit Quantizer
+   leaves four possible sample values between `−1` and `+1`. Pause and
+   change its bit depth to `8`, apply the settings, and use **Clear samples**
+   to capture the finer result.
+
+New Quantizers default to 8 bits and accept 1 through 16 bits. They round to
+the nearest of `2^bits` equally spaced levels, including both endpoints.
+Midpoint ties round up. Values outside the range clip to the nearest endpoint.
+
 ## Blocks
 
 | Block | What it does |
@@ -72,6 +92,7 @@ paused to start a fresh measurement after an edit.
 | Step | Switches from zero to a configurable amplitude at the first sample on or after the start time. |
 | Impulse | Emits a configurable amplitude at tick zero and zero every tick after that. |
 | Adder, Multiplier, Gain | Combine or scale input signals. |
+| Quantizer | Rounds each sample to an adjustable set of levels within a chosen range. |
 | Delay | Outputs the previous input sample, starting with its initial value. |
 | Integrator | Updates a stored total using Forward Euler. |
 | Transfer Function | Simulates a first-order system with editable DC gain and time constant using Forward Euler. |
@@ -143,7 +164,6 @@ the canvas and the Scope.
 
 ## Planned experiments
 
-- An analog-to-digital conversion demo for sampling and quantization.
 - A one-variable Kalman filter for estimating a signal from noisy measurements.
 
 ## License
