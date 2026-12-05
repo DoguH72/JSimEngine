@@ -21,6 +21,10 @@ public abstract class AbstractBlock {
         evaluate();
     }
 
+    void evaluateAtTick(long tick, double timeSeconds) {
+        evaluate(timeSeconds);
+    }
+
 
     public String getId() {return id;}
     public String getTitle() {return title;}

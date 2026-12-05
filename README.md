@@ -101,6 +101,22 @@ Applying new coefficients clears that filter's history. Use **Restart run**
 to replay the impulse from tick zero with the edited settings.
 Change the IIR denominator from `1, -0.5` to `1, -0.8` to see a slower decay.
 
+## Check a convolution sample by sample
+
+Choose **Load example → Sequence and convolution** and open the **Samples**
+tab. Press **Step** six times. The source sends `1, 0, -1, 2` and then sends
+zeros. The two-sample moving-average FIR produces
+`0.5, 0.5, -0.5, 0.5, 1, 0`. At tick 4 the current input is zero and
+the previous input is `2`, so the filter returns `1`.
+
+The table gives each Scope its own column and aligns values by tick. A blank
+cell means the Scope has no captured value for that tick. A zero is a
+recorded measurement. The table shows the latest 512 captured ticks.
+
+Select the Sequence block to enter another list of comma- or space-separated
+values. Click **Apply sequence**, then **Restart run** to start with the first
+value again. Saving the graph preserves the entered sequence.
+
 ## Blocks
 
 | Block | What it does |
@@ -109,6 +125,7 @@ Change the IIR denominator from `1, -0.5` to `1, -0.8` to see a slower decay.
 | Sine Wave, Square Wave | Generate a sample at the current simulation time. |
 | Step | Switches from zero to a configurable amplitude at the first sample on or after the start time. |
 | Impulse | Emits a configurable amplitude at tick zero and zero every tick after that. |
+| Sequence | Emits one value from an editable list per tick starting at tick zero, then emits zeros. |
 | Adder, Multiplier, Gain | Combine or scale input signals. |
 | Quantizer | Rounds each sample to an adjustable set of levels within a chosen range. |
 | FIR Filter | Combines the current input and previous input samples using the numerator coefficients. |

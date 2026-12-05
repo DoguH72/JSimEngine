@@ -70,6 +70,10 @@ final class WorkbenchController {
         loadBundledExample("digital-filter-response.json", "FIR and IIR impulse responses ready.");
     }
 
+    void loadSequenceExample() {
+        loadBundledExample("sequence-convolution.json", "Sequence and convolution example ready.");
+    }
+
     private void loadBundledExample(String filename, String message) {
         if (!canEdit()) {
             return;
@@ -286,12 +290,16 @@ final class WorkbenchController {
     }
 
     void changeFilter(String numerator, String denominator) {
-        applyBlockSettings(node -> model.changeFilter(node, parseCoefficients(numerator),
-                node.kind == GraphNode.Kind.IIR_FILTER ? parseCoefficients(denominator) : List.of(1.0)));
+        applyBlockSettings(node -> model.changeFilter(node, parseNumberList(numerator),
+                node.kind == GraphNode.Kind.IIR_FILTER ? parseNumberList(denominator) : List.of(1.0)));
     }
 
-    private static List<Double> parseCoefficients(String text) {
-        return Arrays.stream(text.strip().split("\\s*,\\s*|\\s+", -1))
+    void changeSequence(String values) {
+        applyBlockSettings(node -> model.changeSequence(node, parseNumberList(values)));
+    }
+
+    private static List<Double> parseNumberList(String text) {
+        return Arrays.stream(text.strip().replace('−', '-').split("\\s*,\\s*|\\s+", -1))
                 .map(Double::parseDouble).toList();
     }
 
