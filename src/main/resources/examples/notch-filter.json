@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "stepSizeSeconds": 0.0025,
+  "blocks": [
+    { "id": "interference", "type": "sine", "x": 45, "y": 120, "settings": { "amplitude": 1.0, "frequencyHz": 50.0, "phaseRadians": 0.0 } },
+    { "id": "input", "type": "scope", "x": 525, "y": 45, "settings": {} },
+    { "id": "50-hz-notch", "type": "fir_filter", "x": 285, "y": 200, "settings": { "numerator": [1.0, -1.4142135623730951, 1.0], "denominator": [1.0] } },
+    { "id": "output", "type": "scope", "x": 525, "y": 200, "settings": {} }
+  ],
+  "wires": [
+    { "from": { "blockId": "interference", "port": "out" }, "to": { "blockId": "input", "port": "in" } },
+    { "from": { "blockId": "interference", "port": "out" }, "to": { "blockId": "50-hz-notch", "port": "in" } },
+    { "from": { "blockId": "50-hz-notch", "port": "out" }, "to": { "blockId": "output", "port": "in" } }
+  ]
+}

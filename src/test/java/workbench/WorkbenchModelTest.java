@@ -203,6 +203,21 @@ class WorkbenchModelTest {
     }
 
     @Test
+    void notchExampleCancelsTheToneAfterStartup() throws IOException {
+        WorkbenchModel model = GraphJsonStore.loadExample("notch-filter.json");
+        GraphNode input = model.blockById("input");
+        GraphNode output = model.blockById("output");
+        assertEquals(0.0025, model.stepSizeSeconds(), TOLERANCE);
+        model.step();
+        model.step();
+        for (int tick = 2; tick < 32; tick++) {
+            WorkbenchModel.Snapshot snapshot = model.step();
+            assertSample(snapshot.samplesFor(input).get(tick), tick * 0.0025, Math.sin(Math.PI * tick / 4));
+            assertSample(snapshot.samplesFor(output).get(tick), tick * 0.0025, 0.0);
+        }
+    }
+
+    @Test
     void digitalFilterExampleMatchesThePredictedResponsesAndReplaysWithEdits() throws IOException {
         WorkbenchModel model = GraphJsonStore.loadExample("digital-filter-response.json");
         GraphNode firScope = model.blockById("fir-response");

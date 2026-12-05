@@ -117,6 +117,26 @@ Select the Sequence block to enter another list of comma- or space-separated
 values. Click **Apply sequence**, then **Restart run** to start with the first
 value again. Saving the graph preserves the entered sequence.
 
+## Inspect a filter's frequency response
+
+Choose **Load example → 50 Hz notch filter**, select the FIR block, and open
+**Filter analysis**. The tab evaluates the entered coefficients from zero
+to the Nyquist frequency and shows gain in decibels and phase in degrees.
+It updates when you change the coefficients or sample rate.
+
+At the example's `400 Hz` sample rate, `50 Hz` is one eighth of a cycle
+per sample. The numerator `1, -1.4142135623730951, 1` places two zeros
+at angles of plus and minus `π/4` on the unit circle. The gain plot has a
+notch at `50 Hz`. Step the example and compare the two Scope traces
+to see the tone disappear after the two startup samples.
+
+The pole-zero plot displays roots of the entered polynomials before any
+pole-zero cancellation. Click a marker or **Root values** to read and copy
+its computed real and imaginary parts, radius, and angle. The list shows
+the count for repeated roots at the same coordinate, such as a double pole
+at the origin. The numerical root plot supports effective polynomial
+degrees up to 32.
+
 ## Blocks
 
 | Block | What it does |

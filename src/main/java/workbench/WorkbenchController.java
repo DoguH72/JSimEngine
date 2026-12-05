@@ -74,6 +74,10 @@ final class WorkbenchController {
         loadBundledExample("sequence-convolution.json", "Sequence and convolution example ready.");
     }
 
+    void loadNotchExample() {
+        loadBundledExample("notch-filter.json", "Select the FIR filter and open Filter analysis.");
+    }
+
     private void loadBundledExample(String filename, String message) {
         if (!canEdit()) {
             return;
