@@ -78,6 +78,10 @@ final class WorkbenchController {
         loadBundledExample("notch-filter.json", "Select the FIR filter and open Filter analysis.");
     }
 
+    void loadNoiseExample() {
+        loadBundledExample("noise-and-filtering.json", "Open Statistics and run, then compare the three Scopes.");
+    }
+
     private void loadBundledExample(String filename, String message) {
         if (!canEdit()) {
             return;
@@ -300,6 +304,22 @@ final class WorkbenchController {
 
     void changeSequence(String values) {
         applyBlockSettings(node -> model.changeSequence(node, parseNumberList(values)));
+    }
+
+    void changeNoise(String seed, String mean, String standardDeviation) {
+        if (canEdit() && selected != null) {
+            try {
+                WorkbenchModel restarted = model.restartWithNoiseSettings(selected, Integer.parseInt(seed.strip()),
+                        Double.parseDouble(mean.strip()), Double.parseDouble(standardDeviation.strip()));
+                useRestartedRun(restarted, "Noise settings applied. Simulation restarted at tick zero.");
+            } catch (NumberFormatException invalid) {
+                status = "Enter a whole-number seed and numbers for the mean and standard deviation.";
+                render();
+            } catch (IllegalArgumentException invalid) {
+                status = invalid.getMessage();
+                render();
+            }
+        }
     }
 
     private static List<Double> parseNumberList(String text) {

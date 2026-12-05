@@ -8,6 +8,7 @@ import engine.DigitalFilterBlock;
 import engine.DigitalFilterBlock.Coefficients;
 import engine.FirFilterBlock;
 import engine.GainBlock;
+import engine.GaussianNoiseBlock;
 import engine.ImpulseBlock;
 import engine.InputPort;
 import engine.IntegratorBlock;
@@ -33,6 +34,7 @@ final class GraphNode {
         STEP("Step", Map.of("amplitude", 1.0, "startTimeSeconds", 0.0)),
         IMPULSE("Impulse", Map.of("amplitude", 1.0)),
         SEQUENCE("Sequence", Map.of()),
+        GAUSSIAN_NOISE("Gaussian Noise", Map.of("seed", 42.0, "mean", 0.0, "standardDeviation", 1.0)),
         CONSTANT("Constant", Map.of("value", 1.0)),
         ADDER("Adder", Map.of()),
         MULTIPLIER("Multiplier", Map.of()),
@@ -120,6 +122,15 @@ final class GraphNode {
                 yield new GraphNode(kind, block, List.of(), List.of(block.getOutput()), x, y, settings);
             }
             case SEQUENCE -> createSequence(id, x, y, List.of(1.0, 0.0, -1.0, 2.0));
+            case GAUSSIAN_NOISE -> {
+                double seed = settings.get("seed");
+                if (seed != (int) seed) {
+                    throw new IllegalArgumentException("Enter a whole-number seed in the 32-bit integer range.");
+                }
+                GaussianNoiseBlock block = new GaussianNoiseBlock(id, (int) seed,
+                        settings.get("mean"), settings.get("standardDeviation"));
+                yield new GraphNode(kind, block, List.of(), List.of(block.getOutput()), x, y, settings);
+            }
             case CONSTANT -> {
                 ConstantBlock block = new ConstantBlock(id, settings.get("value"));
                 yield new GraphNode(kind, block, List.of(), List.of(block.getOutputPort()), x, y, settings);
@@ -255,6 +266,7 @@ final class GraphNode {
             case STEP -> "Starts at " + ((StepBlock) block).getStartTimeSeconds() + " s";
             case IMPULSE -> "Tick 0";
             case SEQUENCE -> "Samples " + ((SequenceBlock) block).getSamples().size();
+            case GAUSSIAN_NOISE -> "Seed " + initialSettings.get("seed").intValue();
             case CONSTANT -> initialSettings.get("value").toString();
             case ADDER -> "+";
             case MULTIPLIER -> "×";
@@ -267,7 +279,7 @@ final class GraphNode {
             case DELAY -> "1 tick";
             case INTEGRATOR -> "Forward Euler";
             case TRANSFER_FUNCTION -> "τ = " + ((TransferFunctionBlock) block).getTimeConstantSeconds() + " s";
-            case SCOPE -> "Waveform";
+            case SCOPE -> block.getId();
         };
     }
 }

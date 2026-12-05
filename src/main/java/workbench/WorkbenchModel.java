@@ -78,9 +78,23 @@ final class WorkbenchModel {
     }
 
     private WorkbenchModel restartAtStepSize(double newStepSize) {
+        return restartAtStepSize(newStepSize, null, null);
+    }
+
+    WorkbenchModel restartWithNoiseSettings(GraphNode node, int seed, double mean, double standardDeviation) {
+        requireNode(node);
+        if (node.kind != GraphNode.Kind.GAUSSIAN_NOISE) {
+            throw new IllegalArgumentException("Select a Gaussian Noise block to edit its settings.");
+        }
+        GraphNode replacement = GraphNode.create(node.kind, node.block.getId(), node.x(), node.y(),
+                Map.of("seed", (double) seed, "mean", mean, "standardDeviation", standardDeviation));
+        return restartAtStepSize(stepSizeSeconds(), node, replacement);
+    }
+
+    private WorkbenchModel restartAtStepSize(double newStepSize, GraphNode edited, GraphNode replacement) {
         WorkbenchModel restarted = new WorkbenchModel(newStepSize);
         for (GraphNode node : nodes.values()) {
-            restarted.addNode(node.copyForFreshRun());
+            restarted.addNode(node == edited ? replacement : node.copyForFreshRun());
         }
         for (Connection wire : connections) {
             restarted.connect(restarted.blockById(wire.source().block.getId()), wire.outputIndex(),

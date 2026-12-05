@@ -43,6 +43,7 @@ final class WorkbenchPanel extends JPanel {
     private final GraphCanvas canvas;
     private final ScopePanel scopePlot = new ScopePanel();
     private final SpectrumPanel spectrumPlot = new SpectrumPanel();
+    private final StatisticsPanel statisticsPlot = new StatisticsPanel();
     private final FilterAnalysisPanel filterAnalysis = new FilterAnalysisPanel();
     private final SampleTableModel sampleTableModel = new SampleTableModel();
     private final JTable sampleTable = new JTable(sampleTableModel);
@@ -67,8 +68,12 @@ final class WorkbenchPanel extends JPanel {
     private final JTextField numerator = new JTextField(12);
     private final JTextField denominator = new JTextField(12);
     private final JTextField sequenceInput = new JTextField(12);
+    private final JTextField noiseSeed = new JTextField(11);
+    private final JTextField noiseMean = new JTextField(6);
+    private final JTextField noiseDeviation = new JTextField(6);
     private final List<JTextField> parameterFields = List.of(amplitude, frequency, highLevel, lowLevel, startTime,
-            dcGain, timeConstant, bitDepth, minimum, maximum, numerator, denominator, sequenceInput);
+            dcGain, timeConstant, bitDepth, minimum, maximum, numerator, denominator, sequenceInput,
+            noiseSeed, noiseMean, noiseDeviation);
     private final JPanel gainEditor = new JPanel(new BorderLayout(6, 6));
     private final JPanel parameterEditor = new JPanel();
     private final JPanel frequencyRow = fieldRow("Frequency (Hz)", frequency);
@@ -84,6 +89,9 @@ final class WorkbenchPanel extends JPanel {
     private final JPanel numeratorRow = listFieldRow("Numerator (b)", numerator);
     private final JPanel denominatorRow = listFieldRow("Denominator (a)", denominator);
     private final JPanel sequenceRow = listFieldRow("Sequence values", sequenceInput);
+    private final JPanel noiseSeedRow = fieldRow("Seed", noiseSeed);
+    private final JPanel noiseMeanRow = fieldRow("Mean", noiseMean);
+    private final JPanel noiseDeviationRow = fieldRow("Std. deviation", noiseDeviation);
     private final JButton addBlock;
     private final JButton removeBlock;
     private final JButton newGraph;
@@ -132,6 +140,9 @@ final class WorkbenchPanel extends JPanel {
         JMenuItem notchExample = new JMenuItem("50 Hz notch filter");
         notchExample.addActionListener(event -> controller.loadNotchExample());
         examples.add(notchExample);
+        JMenuItem noiseExample = new JMenuItem("Gaussian noise and filtering");
+        noiseExample.addActionListener(event -> controller.loadNoiseExample());
+        examples.add(noiseExample);
         loadExample.setComponentPopupMenu(examples);
         openJson = button("Open JSON", controller::openJson, false);
         saveJson = button("Save JSON", controller::saveJson, false);
@@ -152,6 +163,8 @@ final class WorkbenchPanel extends JPanel {
                 case QUANTIZER -> controller.changeQuantizer(bitDepth.getText(), minimum.getText(), maximum.getText());
                 case FIR_FILTER, IIR_FILTER -> controller.changeFilter(numerator.getText(), denominator.getText());
                 case SEQUENCE -> controller.changeSequence(sequenceInput.getText());
+                case GAUSSIAN_NOISE -> controller.changeNoise(noiseSeed.getText(), noiseMean.getText(),
+                        noiseDeviation.getText());
                 default -> { }
             }
         };
@@ -259,7 +272,7 @@ final class WorkbenchPanel extends JPanel {
         parameterEditor.setLayout(new BoxLayout(parameterEditor, BoxLayout.Y_AXIS));
         for (JPanel row : List.of(frequencyRow, amplitudeRow, highLevelRow, lowLevelRow,
                 startTimeRow, dcGainRow, timeConstantRow, bitDepthRow, minimumRow, maximumRow,
-                numeratorRow, denominatorRow, sequenceRow)) {
+                numeratorRow, denominatorRow, sequenceRow, noiseSeedRow, noiseMeanRow, noiseDeviationRow)) {
             parameterEditor.add(row);
         }
         JPanel applyRow = new JPanel(new BorderLayout());
@@ -310,12 +323,14 @@ final class WorkbenchPanel extends JPanel {
 
         scopePlot.setBorder(BorderFactory.createLineBorder(BORDER));
         spectrumPlot.setBorder(BorderFactory.createLineBorder(BORDER));
+        statisticsPlot.setBorder(BorderFactory.createLineBorder(BORDER));
         filterAnalysis.setBorder(BorderFactory.createLineBorder(BORDER));
         JTabbedPane traces = new JTabbedPane();
         traces.addTab("Waveform", scopePlot);
         traces.addTab("Spectrum", spectrumPlot);
         traces.addTab("Samples", sampleTablePane());
         traces.addTab("Filter analysis", filterAnalysis);
+        traces.addTab("Statistics", statisticsPlot);
         JPanel scopeArea = new JPanel(new BorderLayout());
         scopeArea.setBackground(BACKGROUND);
         scopeArea.add(traces, BorderLayout.CENTER);
@@ -383,6 +398,7 @@ final class WorkbenchPanel extends JPanel {
         List<WorkbenchModel.Sample> samples = snapshot.samplesFor(activeScope);
         scopePlot.showTrace(activeScope, samples);
         spectrumPlot.showTrace(activeScope, samples, stepSizeSeconds);
+        statisticsPlot.showTrace(activeScope, samples, stepSizeSeconds);
         filterAnalysis.showFilter(selected, stepSizeSeconds);
         if (sampleTableModel.showSamples(nodes, snapshot)) {
             for (int column = 0; column < sampleTable.getColumnCount(); column++) {
@@ -451,6 +467,7 @@ final class WorkbenchPanel extends JPanel {
         boolean isImpulse = kind == GraphNode.Kind.IMPULSE;
         boolean isTransfer = kind == GraphNode.Kind.TRANSFER_FUNCTION;
         boolean isQuantizer = kind == GraphNode.Kind.QUANTIZER;
+        boolean isNoise = kind == GraphNode.Kind.GAUSSIAN_NOISE;
         if (selected != inspectorNode || !settings.equals(inspectorSettings)
                 || !Objects.equals(coefficients, inspectorCoefficients) || !sequenceValues.equals(inspectorSequence)) {
             gain.setText(Objects.toString(settings.get("factor"), ""));
@@ -467,6 +484,9 @@ final class WorkbenchPanel extends JPanel {
             numerator.setText(coefficients == null ? "" : formatNumberList(coefficients.numerator()));
             denominator.setText(coefficients == null ? "" : formatNumberList(coefficients.denominator()));
             sequenceInput.setText(formatNumberList(sequenceValues));
+            noiseSeed.setText(isNoise ? Integer.toString(settings.get("seed").intValue()) : "");
+            noiseMean.setText(Objects.toString(settings.get("mean"), ""));
+            noiseDeviation.setText(Objects.toString(settings.get("standardDeviation"), ""));
             inspectorNode = selected;
             inspectorSettings = settings;
             inspectorCoefficients = coefficients;
@@ -474,7 +494,7 @@ final class WorkbenchPanel extends JPanel {
         }
         gainEditor.setVisible(isGain);
         parameterEditor.setVisible(isWaveform || isStep || isImpulse || isTransfer || isQuantizer
-                || coefficients != null || kind == GraphNode.Kind.SEQUENCE);
+                || isNoise || coefficients != null || kind == GraphNode.Kind.SEQUENCE);
         frequencyRow.setVisible(isWaveform);
         amplitudeRow.setVisible(isSine || isStep || isImpulse);
         highLevelRow.setVisible(isSquare);
@@ -488,11 +508,15 @@ final class WorkbenchPanel extends JPanel {
         numeratorRow.setVisible(coefficients != null);
         denominatorRow.setVisible(kind == GraphNode.Kind.IIR_FILTER);
         sequenceRow.setVisible(kind == GraphNode.Kind.SEQUENCE);
+        noiseSeedRow.setVisible(isNoise);
+        noiseMeanRow.setVisible(isNoise);
+        noiseDeviationRow.setVisible(isNoise);
         applyParameters.setText(kind == null ? "Apply settings" : switch (kind) {
             case SINE -> "Apply sine settings";
             case SQUARE -> "Apply square settings";
             case FIR_FILTER, IIR_FILTER -> "Apply coefficients";
             case SEQUENCE -> "Apply sequence";
+            case GAUSSIAN_NOISE -> "Apply and restart";
             default -> "Apply settings";
         });
         gain.setEnabled(editable);
