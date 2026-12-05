@@ -43,6 +43,7 @@ final class WorkbenchPanel extends JPanel {
     private final GraphCanvas canvas;
     private final ScopePanel scopePlot = new ScopePanel();
     private final SpectrumPanel spectrumPlot = new SpectrumPanel();
+    private final FilterAnalysisPanel filterAnalysis = new FilterAnalysisPanel();
     private final SampleTableModel sampleTableModel = new SampleTableModel();
     private final JTable sampleTable = new JTable(sampleTableModel);
     private final JList<GraphNode.Kind> palette = new JList<>(GraphNode.Kind.values());
@@ -128,6 +129,9 @@ final class WorkbenchPanel extends JPanel {
         JMenuItem sequenceExample = new JMenuItem("Sequence and convolution");
         sequenceExample.addActionListener(event -> controller.loadSequenceExample());
         examples.add(sequenceExample);
+        JMenuItem notchExample = new JMenuItem("50 Hz notch filter");
+        notchExample.addActionListener(event -> controller.loadNotchExample());
+        examples.add(notchExample);
         loadExample.setComponentPopupMenu(examples);
         openJson = button("Open JSON", controller::openJson, false);
         saveJson = button("Save JSON", controller::saveJson, false);
@@ -306,10 +310,12 @@ final class WorkbenchPanel extends JPanel {
 
         scopePlot.setBorder(BorderFactory.createLineBorder(BORDER));
         spectrumPlot.setBorder(BorderFactory.createLineBorder(BORDER));
+        filterAnalysis.setBorder(BorderFactory.createLineBorder(BORDER));
         JTabbedPane traces = new JTabbedPane();
         traces.addTab("Waveform", scopePlot);
         traces.addTab("Spectrum", spectrumPlot);
         traces.addTab("Samples", sampleTablePane());
+        traces.addTab("Filter analysis", filterAnalysis);
         JPanel scopeArea = new JPanel(new BorderLayout());
         scopeArea.setBackground(BACKGROUND);
         scopeArea.add(traces, BorderLayout.CENTER);
@@ -377,6 +383,7 @@ final class WorkbenchPanel extends JPanel {
         List<WorkbenchModel.Sample> samples = snapshot.samplesFor(activeScope);
         scopePlot.showTrace(activeScope, samples);
         spectrumPlot.showTrace(activeScope, samples, stepSizeSeconds);
+        filterAnalysis.showFilter(selected, stepSizeSeconds);
         if (sampleTableModel.showSamples(nodes, snapshot)) {
             for (int column = 0; column < sampleTable.getColumnCount(); column++) {
                 sampleTable.getColumnModel().getColumn(column).setPreferredWidth(column == 0 ? 75 : 136);
