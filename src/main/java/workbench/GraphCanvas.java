@@ -222,12 +222,18 @@ final class GraphCanvas extends JPanel {
 
         g.setColor(node.kind == GraphNode.Kind.SCOPE ? TEAL : BLUE);
         g.fillRoundRect(x + 12, y + 14, 4, 31, 4, 4);
-        g.setFont(getFont().deriveFont(Font.BOLD, 14f));
-        g.setColor(INK);
-        g.drawString(node.kind.toString(), x + 24, y + 27);
-        g.setColor(MUTED);
-        g.setFont(getFont().deriveFont(11f));
-        g.drawString(node.detail(), x + 24, y + 43);
+        Graphics2D labels = (Graphics2D) g.create();
+        try {
+            labels.clipRect(x + 24, y, NODE_WIDTH - 31, 51);
+            labels.setFont(getFont().deriveFont(Font.BOLD, 14f));
+            labels.setColor(INK);
+            labels.drawString(node.kind.toString(), x + 24, y + 27);
+            labels.setColor(MUTED);
+            labels.setFont(getFont().deriveFont(11f));
+            labels.drawString(node.detail(), x + 24, y + 43);
+        } finally {
+            labels.dispose();
+        }
         for (int index = 0; index < node.inputs.size(); index++) {
             drawPort(g, portCenter(node, false, index), node.inputs.get(index).getName(), false);
         }

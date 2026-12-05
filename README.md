@@ -137,6 +137,35 @@ the count for repeated roots at the same coordinate, such as a double pole
 at the origin. The numerical root plot supports effective polynomial
 degrees up to 32.
 
+## See how filters change noise
+
+Choose **Load example → Gaussian noise and filtering** and click **Fit** to
+see all three Scopes. Open **Statistics** and press **Run**. Pause after a
+few hundred samples and click each Scope to compare its measurements.
+Hover over the autocorrelation plot to read the coefficient and covariance
+at each lag.
+
+| Scope | Theoretical variance | Theoretical lag-1 correlation | Power spectrum |
+|---|---:|---:|---|
+| Unfiltered | 1 | 0 | Flat |
+| Averaged, taps `0.5, 0.5` | 0.5 | +0.5 | Stronger at low frequencies |
+| Differenced, taps `0.5, -0.5` | 0.5 | -0.5 | Stronger at high frequencies |
+
+These are steady-state predictions for zero-mean white noise with unit
+variance. The tab estimates the mean, variance, and autocorrelation from
+the latest 512 Scope samples. The variance uses the capture's mean and
+divides by the number of captured samples. Autocorrelation uses that same
+denominator for its covariance estimates and then divides by the estimated
+variance. It is undefined for a constant capture.
+
+The one-sided power spectral density (PSD) shows power per hertz from zero
+to Nyquist after subtracting the capture's mean. It averages Hann-windowed
+64-sample segments with 50% overlap. Finite captures give different
+estimates for different seeds. **Restart run** replays the same sequence
+for a fixed seed. Select Gaussian Noise to edit its seed, mean, or standard
+deviation, then use **Apply and restart** for a fresh capture. For example,
+a standard deviation of `2` gives a theoretical variance of `4`.
+
 ## Blocks
 
 | Block | What it does |
@@ -146,6 +175,7 @@ degrees up to 32.
 | Step | Switches from zero to a configurable amplitude at the first sample on or after the start time. |
 | Impulse | Emits a configurable amplitude at tick zero and zero every tick after that. |
 | Sequence | Emits one value from an editable list per tick starting at tick zero, then emits zeros. |
+| Gaussian Noise | Emits seeded Gaussian samples with an editable mean and standard deviation. |
 | Adder, Multiplier, Gain | Combine or scale input signals. |
 | Quantizer | Rounds each sample to an adjustable set of levels within a chosen range. |
 | FIR Filter | Combines the current input and previous input samples using the numerator coefficients. |
