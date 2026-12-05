@@ -10,6 +10,7 @@ import engine.InputPort;
 import engine.OutputPort;
 import engine.QuantizerBlock;
 import engine.ScopeBlock;
+import engine.SequenceBlock;
 import engine.SimulationClock;
 import engine.SineWaveBlock;
 import engine.SquareWaveBlock;
@@ -29,7 +30,7 @@ final class WorkbenchModel {
     record Connection(GraphNode source, int outputIndex, GraphNode target, int inputIndex) {
     }
 
-    record Sample(double timeSeconds, double value) {
+    record Sample(long tick, double timeSeconds, double value) {
     }
 
     record PortValues(List<Double> inputs, List<Double> outputs) {
@@ -129,6 +130,10 @@ final class WorkbenchModel {
 
     void addFilter(GraphNode.Kind kind, String id, int x, int y, Coefficients coefficients) {
         addNode(GraphNode.createFilter(kind, id, x, y, coefficients));
+    }
+
+    void addSequence(String id, int x, int y, List<Double> samples) {
+        addNode(GraphNode.createSequence(id, x, y, samples));
     }
 
     private GraphNode addNode(GraphNode node) {
@@ -232,6 +237,14 @@ final class WorkbenchModel {
         }
     }
 
+    void changeSequence(GraphNode node, List<Double> samples) {
+        requireNode(node);
+        if (!(node.block instanceof SequenceBlock sequence)) {
+            throw new IllegalArgumentException("Select a sequence to edit its samples.");
+        }
+        sequence.setSamples(samples);
+    }
+
     void changeQuantizer(GraphNode node, int bitDepth, double minValue, double maxValue) {
         requireNode(node);
         if (!(node.block instanceof QuantizerBlock quantizer)) {
@@ -285,6 +298,7 @@ final class WorkbenchModel {
     }
 
     Snapshot step() {
+        long tick = graph.getTick();
         double sampleTime = graph.getTimeSeconds();
         graph.step();
         for (Map.Entry<GraphNode, ArrayDeque<Sample>> entry : scopeSamples.entrySet()) {
@@ -293,7 +307,7 @@ final class WorkbenchModel {
             if (samples.size() == SCOPE_CAPACITY) {
                 samples.removeFirst();
             }
-            samples.addLast(new Sample(sampleTime, scope.getSample()));
+            samples.addLast(new Sample(tick, sampleTime, scope.getSample()));
         }
         return snapshot();
     }

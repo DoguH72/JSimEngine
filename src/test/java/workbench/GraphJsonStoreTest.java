@@ -2,6 +2,7 @@ package workbench;
 
 import engine.DigitalFilterBlock;
 import engine.DigitalFilterBlock.Coefficients;
+import engine.SequenceBlock;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -140,6 +141,22 @@ class GraphJsonStoreTest {
         assertEquals(filter.settings(), restoredFilter.settings());
         assertEquals(0.0, reopened.step().portValues().get(restoredFilter).outputs().get(0), TOLERANCE);
         assertEquals(0.6, reopened.step().portValues().get(restoredFilter).outputs().get(0), TOLERANCE);
+    }
+
+    @Test
+    void savesEditedSequenceValuesAfterReconfiguringTheClock() throws IOException {
+        WorkbenchModel model = GraphJsonStore.loadExample("sequence-convolution.json");
+        model.changeSequence(model.blockById("test-sequence"), List.of(-2.0, 3.0));
+        Path file = directory.resolve("sequence.json");
+        GraphJsonStore.save(file, model.restartAtSampleRate(200.0));
+
+        WorkbenchModel reopened = GraphJsonStore.load(file);
+        SequenceBlock sequence = (SequenceBlock) reopened.blockById("test-sequence").block;
+        assertEquals(List.of(-2.0, 3.0), sequence.getSamples());
+        assertEquals(0.005, reopened.stepSizeSeconds(), TOLERANCE);
+        GraphNode scope = reopened.blockById("input");
+        assertEquals(-2.0, reopened.step().samplesFor(scope).get(0).value(), TOLERANCE);
+        assertEquals(3.0, reopened.step().samplesFor(scope).get(1).value(), TOLERANCE);
     }
 
     @Test

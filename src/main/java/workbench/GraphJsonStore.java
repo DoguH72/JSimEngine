@@ -11,6 +11,7 @@ import engine.DigitalFilterBlock;
 import engine.DigitalFilterBlock.Coefficients;
 import engine.InputPort;
 import engine.OutputPort;
+import engine.SequenceBlock;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -99,6 +100,8 @@ final class GraphJsonStore {
                 Coefficients coefficients = filter.getCoefficients();
                 settings.add("numerator", JSON.toJsonTree(coefficients.numerator()));
                 settings.add("denominator", JSON.toJsonTree(coefficients.denominator()));
+            } else if (node.block instanceof SequenceBlock sequence) {
+                settings.add("samples", JSON.toJsonTree(sequence.getSamples()));
             } else {
                 new TreeMap<>(node.settings()).forEach(settings::addProperty);
             }
@@ -145,7 +148,12 @@ final class GraphJsonStore {
                     throw new IllegalArgumentException("A digital filter needs numerator and denominator coefficient lists.");
                 }
                 model.addFilter(kind, id, x, y,
-                        new Coefficients(coefficients(settings, "numerator"), coefficients(settings, "denominator")));
+                        new Coefficients(numberList(settings, "numerator"), numberList(settings, "denominator")));
+            } else if (kind == GraphNode.Kind.SEQUENCE) {
+                if (!settings.keySet().equals(Set.of("samples"))) {
+                    throw new IllegalArgumentException("A sequence needs a samples list.");
+                }
+                model.addSequence(id, x, y, numberList(settings, "samples"));
             } else {
                 Map<String, Double> values = new HashMap<>();
                 for (Map.Entry<String, JsonElement> setting : settings.entrySet()) {
@@ -203,12 +211,12 @@ final class GraphJsonStore {
         return value.getAsString();
     }
 
-    private static List<Double> coefficients(JsonObject settings, String name) {
-        List<Double> coefficients = new ArrayList<>();
+    private static List<Double> numberList(JsonObject settings, String name) {
+        List<Double> values = new ArrayList<>();
         for (JsonElement value : array(settings, name)) {
-            coefficients.add(number(value, name));
+            values.add(number(value, name));
         }
-        return coefficients;
+        return values;
     }
 
     private static double number(JsonElement value, String name) {

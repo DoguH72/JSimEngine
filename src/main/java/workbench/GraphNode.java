@@ -16,6 +16,7 @@ import engine.MultiplierBlock;
 import engine.OutputPort;
 import engine.QuantizerBlock;
 import engine.ScopeBlock;
+import engine.SequenceBlock;
 import engine.SineWaveBlock;
 import engine.SquareWaveBlock;
 import engine.StepBlock;
@@ -31,6 +32,7 @@ final class GraphNode {
         SQUARE("Square Wave", Map.of("frequencyHz", 25.0, "highValue", 1.0, "lowValue", -1.0)),
         STEP("Step", Map.of("amplitude", 1.0, "startTimeSeconds", 0.0)),
         IMPULSE("Impulse", Map.of("amplitude", 1.0)),
+        SEQUENCE("Sequence", Map.of()),
         CONSTANT("Constant", Map.of("value", 1.0)),
         ADDER("Adder", Map.of()),
         MULTIPLIER("Multiplier", Map.of()),
@@ -117,6 +119,7 @@ final class GraphNode {
                 ImpulseBlock block = new ImpulseBlock(id, settings.get("amplitude"));
                 yield new GraphNode(kind, block, List.of(), List.of(block.getOutput()), x, y, settings);
             }
+            case SEQUENCE -> createSequence(id, x, y, List.of(1.0, 0.0, -1.0, 2.0));
             case CONSTANT -> {
                 ConstantBlock block = new ConstantBlock(id, settings.get("value"));
                 yield new GraphNode(kind, block, List.of(), List.of(block.getOutputPort()), x, y, settings);
@@ -180,9 +183,17 @@ final class GraphNode {
         return new GraphNode(kind, filter, List.of(filter.getInput()), List.of(filter.getOutput()), x, y, Map.of());
     }
 
+    static GraphNode createSequence(String id, int x, int y, List<Double> samples) {
+        SequenceBlock sequence = new SequenceBlock(id, samples);
+        return new GraphNode(Kind.SEQUENCE, sequence, List.of(), List.of(sequence.getOutput()), x, y, Map.of());
+    }
+
     GraphNode copyForFreshRun() {
         if (block instanceof DigitalFilterBlock filter) {
             return createFilter(kind, block.getId(), x, y, filter.getCoefficients());
+        }
+        if (block instanceof SequenceBlock sequence) {
+            return createSequence(block.getId(), x, y, sequence.getSamples());
         }
         return create(kind, block.getId(), x, y, settings());
     }
@@ -243,6 +254,7 @@ final class GraphNode {
             case SQUARE -> ((SquareWaveBlock) block).getFrequencyHz() + " Hz";
             case STEP -> "Starts at " + ((StepBlock) block).getStartTimeSeconds() + " s";
             case IMPULSE -> "Tick 0";
+            case SEQUENCE -> "Samples " + ((SequenceBlock) block).getSamples().size();
             case CONSTANT -> initialSettings.get("value").toString();
             case ADDER -> "+";
             case MULTIPLIER -> "×";

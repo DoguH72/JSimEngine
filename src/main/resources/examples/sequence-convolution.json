@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "stepSizeSeconds": 0.01,
+  "blocks": [
+    { "id": "test-sequence", "type": "sequence", "x": 45, "y": 120, "settings": { "samples": [1.0, 0.0, -1.0, 2.0] } },
+    { "id": "input", "type": "scope", "x": 525, "y": 45, "settings": {} },
+    { "id": "moving-average", "type": "fir_filter", "x": 285, "y": 200, "settings": { "numerator": [0.5, 0.5], "denominator": [1.0] } },
+    { "id": "output", "type": "scope", "x": 525, "y": 200, "settings": {} }
+  ],
+  "wires": [
+    { "from": { "blockId": "test-sequence", "port": "out" }, "to": { "blockId": "input", "port": "in" } },
+    { "from": { "blockId": "test-sequence", "port": "out" }, "to": { "blockId": "moving-average", "port": "in" } },
+    { "from": { "blockId": "moving-average", "port": "out" }, "to": { "blockId": "output", "port": "in" } }
+  ]
+}

@@ -175,16 +175,17 @@ public class ExecutionGraph {
             }
         }
 
+        long tick = clock.getTick();
         double timeSeconds = clock.getTimeSeconds();
         List<StatefulBlock> statefulBlocks = new ArrayList<>();
         for (List<AbstractBlock> batch : batches) {
             boolean parallel = executor != null && batch.size() > 1;
             if (parallel) {
-                evaluateInParallel(batch, timeSeconds, executor);
+                evaluateInParallel(batch, tick, timeSeconds, executor);
             }
             for (AbstractBlock block : batch) {
                 if (!parallel) {
-                    block.evaluate(timeSeconds);
+                    block.evaluateAtTick(tick, timeSeconds);
                 }
                 for (Wire<?> wire : outgoingWiresByBlock.getOrDefault(block, List.of())) {
                     wire.transmit();
@@ -204,11 +205,12 @@ public class ExecutionGraph {
         }
     }
 
-    private static void evaluateInParallel(List<AbstractBlock> batch, double timeSeconds, ExecutorService executor) {
+    private static void evaluateInParallel(List<AbstractBlock> batch, long tick, double timeSeconds,
+                                           ExecutorService executor) {
         List<CompletableFuture<Void>> tasks = new ArrayList<>(batch.size());
         try {
             for (AbstractBlock block : batch) {
-                tasks.add(CompletableFuture.runAsync(() -> block.evaluate(timeSeconds), executor));
+                tasks.add(CompletableFuture.runAsync(() -> block.evaluateAtTick(tick, timeSeconds), executor));
             }
         } catch (RejectedExecutionException failure) {
             tasks.add(CompletableFuture.failedFuture(failure));
