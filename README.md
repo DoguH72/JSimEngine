@@ -34,8 +34,8 @@ The app opens with a wave connected to a Gain block and a Scope.
 Sine Wave → Gain → Scope
 ```
 
-Click "Run" and watch the wave on the Scope. Pause, select "Gain", change
-its multiplier from 2 to 3, then click "Apply". Use "Clear samples" and
+Click "**Run**" and watch the wave on the Scope. Pause, select "**Gain**", change
+its multiplier from 2 to 3, then click "**Apply**". Use "**Clear samples**" and
 run again to see the bigger wave.
 
 ## Experiments to try
@@ -44,15 +44,15 @@ Use **Load example** to open these built-in graphs.
 
 | Example | What to look for |
 |---|---|
-| **Sampling and quantization** | On the upper Scope, a 75 Hz wave shows up at 25 Hz in "Spectrum" when sampling at 100 Hz. Pause, set the rate to 200 Hz, click **Apply rate**, and run again to see the peak at 75 Hz. |
-| **Sequence and convolution** | Open "Samples" and press "Step" to compare the input and output one number at a time. |
+| **Sampling and quantization** | On the upper Scope, a 75 Hz wave shows up at 25 Hz in "**Spectrum**" when sampling at 100 Hz. Pause, set the rate to 200 Hz, click "**Apply rate**", and run again to see the peak at 75 Hz. |
+| **Sequence and convolution** | Open "**Samples**" and press "**Step**" to compare the input and output one number at a time. |
 | **FIR and IIR impulse responses** | Give two filters the same single pulse and see how long each output lasts. |
-| **50 Hz notch filter** | Select the FIR block and open "Filter analysis" to see how it removes the 50 Hz wave. Click a circle or a × to read the values of a zero or pole. |
-| **Gaussian noise and filtering** | Click "Fit", run for a few hundred samples, then select each Scope in "Statistics" to compare the original noise with the two filtered versions. |
-| **RC step response** | Press "Step" four times and compare two ways to build the same filter. Both Scopes should show `0, 0.5, 0.75, 0.875`. |
+| **50 Hz notch filter** | Select the FIR block and open "**Filter analysis**" to see how it removes the 50 Hz wave. Click a circle or a × to read the values of a zero or pole. |
+| **Gaussian noise and filtering** | Click "**Fit**", run for a few hundred samples, then select each Scope in "**Statistics**" to compare the original noise with the two filtered versions. |
+| **RC step response** | Press "**Step**" four times and compare two ways to build the same filter. Both Scopes should show 0, 0.5, 0.75, 0.875. |
 
-If you want to experiment yourself , choose **New graph**, add blocks from the palette, and drag from a blue output port to a green input port. Drag the input end of an existing wire to move it, or drop it on empty space to unplug it.
-"Save JSON" stores the diagram and its settings. "Open JSON" loads it
+If you want to experiment yourself , choose "**New graph**", add blocks from the palette, and drag from a blue output port to a green input port. Drag the input end of an existing wire to move it, or drop it on empty space to unplug it.
+"**Save JSON**" stores the diagram and its settings. "**Open JSON**" loads it
 again at the start of the simulation.
 
 ## A quick guide to the Java code
