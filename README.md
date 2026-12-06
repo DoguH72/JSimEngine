@@ -2,6 +2,15 @@
 
 JSimEngine is a small Simulink-inspired app, mainly about Signal analysis & processing. You connect various blocks to create or change a signal, then recieve the results and analysis as a graph or a table of samples.
 
+## How I built it?
+
+My primary job was to design the architecture & object models, such as blocks, wires and ports fitting together. Also used my course lectures and exams as reference to add spectrum, analysis graph etc down below. My secondary job was to do behavioral check. 
+
+Codex helped me implement the Java engine part, Java Swing UI and also corrected few of my object flaws. An example could be me forgetting to import Apache Commons Math3 library while trying to calculate poles. Also codex helped me implement the JUnit tests, reviewed by GitHub copilot and me.
+
+GitHub Copilot was the main edge case reviewer as i have refined it as an agent for this project. 
+
+
 ## Open the app
 
 ### Windows x64
